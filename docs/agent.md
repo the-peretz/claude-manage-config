@@ -1,6 +1,6 @@
 # Signed configuration delivery
 
-Build the endpoint with Go 1.26 or later from the repository root. Generate the workspace signing key once on a trusted administrative machine, outside the checkout and any web directory.
+Build the endpoint with Go 1.27.5 or later from the repository root. Generate the workspace signing key once on a trusted administrative machine, outside the checkout and any web directory.
 
 ```sh
 go build -o agent ./cmd/agent

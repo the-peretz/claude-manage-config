@@ -1,0 +1,50 @@
+# Claude Manage Config
+
+Review Claude Code policy changes before distributing them to macOS, Windows and Linux. Preview a YAML policy offline, or run a self-hosted dashboard with approvals, signed packages and staged delivery.
+
+**Development preview.** Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
+
+## Preview a policy
+
+With Go 1.27.5 or a compatible patched toolchain, run these commands from the repository root.
+
+```sh
+go run ./cmd/cli validate examples/policy.yaml
+go run ./cmd/cli render examples/managed.yaml --target linux
+go run ./cmd/cli diff examples/policy.yaml examples/managed.yaml --target macos
+```
+
+The CLI checks the YAML structure and renders settings locally. The diff includes managed agent files. These commands leave machine settings unchanged. The first build downloads dependencies. For an offline binary and package signing, follow the [CLI guide](docs/quick-start.md).
+
+## Run the dashboard
+
+Set `CMC_PASSWORD` in your shell through a secret manager or a hidden prompt. For example, in Bash enter a unique bootstrap password of at most 72 bytes.
+
+```bash
+read -rsp 'Initial admin password ' CMC_PASSWORD
+export CMC_PASSWORD
+docker compose up --build
+```
+
+Open [the local dashboard](http://127.0.0.1:8080) and sign in as `admin`. Select **New draft**, choose a target, and submit the sample policy. Review each file before approving. Approval alone sends nothing to devices. Configure a signing key and [rollout](docs/rollouts.md) for delivery.
+
+Compose persists SQLite in a named volume. Stop the foreground process with Ctrl+C. Use `docker compose down` to remove the containers while retaining data. Run `unset CMC_PASSWORD` after provisioning and start again with `docker compose up --force-recreate` to remove the bootstrap secret from the container environment. Subsequent starts reuse the existing account. Changing the bootstrap password does not reset it.
+
+For a native build, install Python 3, Node.js 22.12+ with npm, and Go. Run `python3 scripts/build.py` and then `./bin/cmc-server` from the repository root with the bootstrap password set. This builds `bin/cmc`, `bin/cmc-server`, `bin/agent` and `web/dist`. Windows executables have the .exe suffix.
+
+## Choose a workflow
+
+| Task | Guide |
+| --- | --- |
+| Configure local accounts, SQLite or PostgreSQL | [Server](docs/server.md) |
+| Submit changes from the CLI or API | [Connected workflow](docs/api.md) |
+| Review supported hooks, guard exceptions, plugins and Claude agents | [Capabilities](docs/capabilities.md) |
+| Configure OIDC or SAML | [Single sign-on](docs/sso.md) |
+| Review via GitHub or export operational counters | [Integrations](docs/integrations.md) |
+| Enroll device agents and recover releases | [Rollouts](docs/rollouts.md) |
+| Install, verify or remove signed files | [Endpoint guide](docs/agent.md) |
+| Deliver through an existing device manager | [MDM wrappers](deploy/mdm/README.md) |
+
+One server instance serves one workspace. The dashboard and CLI use the same Go renderer. The server stores revision snapshots and audit events, verifies the configured approval path, and signs packages when a key is provided. The endpoint checks package scope and signature before installation. Its file reports confirm installed bytes. They cannot prove which settings a Claude client enforces.
+
+Read [SECURITY.md](SECURITY.md) before exposing the service beyond loopback. For development and testing, see [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,6 +1,6 @@
 # Management server
 
-Build the dashboard with `npm ci` and `npm run build` from `web`. From the repository root, set `CMC_PASSWORD` through a secret manager or a hidden shell prompt and run `go run ./cmd/server`. Open http://127.0.0.1:8080 and sign in as `admin`. Use Go 1.26 or later. The server speaks HTTP. Terminate HTTPS at a trusted proxy and isolate the HTTP listener when serving remote clients.
+Build the dashboard with `npm ci` and `npm run build` from `web`. From the repository root, set `CMC_PASSWORD` through a secret manager or a hidden shell prompt and run `go run ./cmd/server`. Open http://127.0.0.1:8080 and sign in as `admin`. Use Go 1.27.5 or later. The server speaks HTTP. Terminate HTTPS at a trusted proxy and isolate the HTTP listener when serving remote clients.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

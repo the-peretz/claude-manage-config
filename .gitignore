@@ -11,3 +11,14 @@
 *.key
 *.db
 *.db-*
+
+.env.*
+*.pem
+*.p12
+*.pfx
+*.key.json
+/release.json
+/cmc
+/agent
+/cmc-server
+*.exe
