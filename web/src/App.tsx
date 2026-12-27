@@ -127,6 +127,21 @@ function App() {
       setTab("Releases");
     });
   }
+  const [providers, setProviders] = useState<string[]>([]);
+  React.useEffect(() => {
+    void api("sso/providers", "")
+      .then((data) => setProviders(data.providers || []))
+      .catch(() => setProviders([]));
+    if (location.hash === "#sso") {
+      history.replaceState(null, "", location.pathname);
+      void perform(async () => {
+        const session = await api("sso/exchange", "", {});
+        const current = await api("state", session.token);
+        setToken(session.token);
+        setState(current);
+      });
+    }
+  }, []);
   const alert = error && <div role="alert">{error}</div>;
   const brand = (
     <strong className="brand">
@@ -168,6 +183,15 @@ function App() {
           <button disabled={busy}>
             Sign in <ArrowRight />
           </button>
+          {providers.map((name) => (
+            <a
+              className="provider"
+              key={name}
+              href={"/api/sso/start?provider=" + encodeURIComponent(name)}
+            >
+              Sign in with {name.toUpperCase()}
+            </a>
+          ))}
         </form>
       </main>
     );

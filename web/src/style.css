@@ -283,3 +283,10 @@ h3 {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+.provider {
+  display: block;
+  color: #066452;
+  margin-top: 16px;
+  text-align: center;
+}

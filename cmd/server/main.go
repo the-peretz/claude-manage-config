@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"cmc/internal/control"
+	"cmc/internal/identity"
+	"cmc/internal/integrations"
 	"cmc/internal/storage"
+	"cmc/internal/telemetry"
 )
 
 func env(key, fallback string) string {
@@ -36,6 +39,13 @@ func main() {
 	}
 	defer db.Close()
 	api := &control.Server{Store: db, Workspace: env("CMC_WORKSPACE", "local"), Web: http.FileServer(http.Dir(env("CMC_WEB", "web/dist")))}
+	api.Metrics, err = telemetry.New(context.Background(), os.Getenv("CMC_OTLP_METRICS_URL"))
+	if err != nil {
+		log.Fatal("invalid metrics endpoint")
+	}
+	if repo := os.Getenv("CMC_GITHUB_REPO"); repo != "" {
+		api.Git = integrations.GitHub{Repo: repo, Branch: env("CMC_GITHUB_BRANCH", "main"), Reviewer: os.Getenv("CMC_GITHUB_REVIEWER_ID"), Token: os.Getenv("CMC_GITHUB_TOKEN")}
+	}
 	if path := os.Getenv("CMC_SIGNING_KEY"); path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -46,6 +56,12 @@ func main() {
 			log.Fatal("invalid signing key")
 		}
 		api.SigningKey = key
+	}
+	if path := os.Getenv("CMC_SSO_CONFIG"); path != "" {
+		api.SSO, err = identity.Load(path, api.Workspace)
+		if err != nil {
+			log.Fatal("cannot load SSO configuration")
+		}
 	}
 	if err := api.Bootstrap(ctx, env("CMC_USERNAME", "admin"), os.Getenv("CMC_PASSWORD")); err != nil {
 		log.Fatal("workspace bootstrap failed, check database and initial CMC_PASSWORD (1–72 bytes)")

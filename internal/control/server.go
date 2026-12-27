@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"cmc/internal/auth"
+	"cmc/internal/identity"
 	"cmc/internal/policy"
 	"cmc/internal/storage"
+	"cmc/internal/telemetry"
 )
 
 // GitVerifier returns the revision ID verified in a reviewed, protected-branch merge.
@@ -25,6 +27,8 @@ type GitVerifier interface {
 }
 
 type Server struct {
+	SSO        *identity.Manager
+	Metrics    *telemetry.Exporter
 	SigningKey ed25519.PrivateKey
 	Store      *storage.Store
 	Workspace  string
@@ -71,6 +75,7 @@ type State struct {
 
 // Document is private. Serialize only State for human clients.
 type Document struct {
+	sent         int
 	Fleet        map[string]*Device
 	DeviceTokens map[string]string
 	Packages     map[string][]byte
@@ -117,6 +122,7 @@ func (s *Server) Load(ctx context.Context) (*Document, error) {
 	if d.Workspace != s.Workspace || d.Version != version {
 		return nil, errors.New("inconsistent workspace")
 	}
+	d.sent = len(d.Audit)
 	return &d, nil
 }
 
@@ -132,6 +138,10 @@ func (s *Server) Save(ctx context.Context, d *Document) error {
 	}
 	if err = s.Store.Save(ctx, s.Workspace, d.Version, data); err == nil {
 		d.Version++
+		for _, event := range d.Audit[d.sent:] {
+			s.Metrics.Record(event.Action)
+		}
+		d.sent = len(d.Audit)
 	}
 	return err
 }
@@ -180,6 +190,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d, err := s.Load(ctx)
 	if err != nil {
 		reject(w, 500, "cannot load workspace")
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/sso/") {
+		s.sso(w, r, d)
 		return
 	}
 	if r.Method == "POST" && r.URL.Path == "/api/login" {
