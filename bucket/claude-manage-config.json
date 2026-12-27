@@ -1,0 +1,25 @@
+{
+  "version": "0.1.0-beta.1",
+  "description": "Review and distribute Claude Code policies",
+  "homepage": "https://github.com/the-peretz/claude-manage-config",
+  "license": "Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-windows-amd64.zip",
+      "hash": "6a25f7305a748635ac3cff1ab24b64f3dd930199aef28da721a89b69863011fd"
+    },
+    "arm64": {
+      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-windows-arm64.zip",
+      "hash": "84fad703ce87084d96432dbd76747b7187b19957ff46af74d3d326bb2b558e3e"
+    }
+  },
+  "bin": [
+    "bin\\cmc.exe",
+    [
+      "bin\\agent.exe",
+      "cmc-agent"
+    ],
+    "bin\\cmc-server.exe"
+  ],
+  "notes": "Set CMC_WEB to $dir\\web\\dist before starting cmc-server. Use an absolute CMC_DATABASE path outside the install directory."
+}
