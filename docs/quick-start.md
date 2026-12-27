@@ -1,6 +1,6 @@
 # Preview a local policy
 
-Use Go 1.23 or newer from the repository root. The first build may download Go modules. The built CLI reads local files offline and never installs settings.
+Use Go 1.26 or newer from the repository root. The first build may download Go modules. The built CLI reads local files offline and never installs settings.
 
 ```sh
 go build -o cmc ./cmd/cli

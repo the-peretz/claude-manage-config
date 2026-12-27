@@ -18,11 +18,11 @@ func run(args []string, out, diag io.Writer) int {
 	switch {
 	case len(args) == 2 && args[0] == "validate":
 		paths = args[1:]
-	case (len(args) == 4 && args[0] == "render" || len(args) == 5 && args[0] == "diff") && args[len(args)-2] == "--target" && args[len(args)-1] != "":
+	case (len(args) == 4 && (args[0] == "render" || args[0] == "submit") || len(args) == 5 && args[0] == "diff") && args[len(args)-2] == "--target" && args[len(args)-1] != "":
 		paths = args[1 : len(args)-2]
 		target = args[len(args)-1]
 	default:
-		fmt.Fprintln(diag, "usage: cmc validate FILE | cmc render FILE --target OS | cmc diff OLD NEW --target OS")
+		fmt.Fprintln(diag, "usage: cmc validate FILE | cmc submit FILE --target OS | cmc render FILE --target OS | cmc diff OLD NEW --target OS")
 		return 2
 	}
 	var results [][]byte
@@ -36,6 +36,14 @@ func run(args []string, out, diag io.Writer) int {
 		if err != nil {
 			fmt.Fprintf(diag, "%s: %v\n", path, err)
 			return 2
+		}
+		if args[0] == "submit" {
+			if err := submit(data, target); err != nil {
+				fmt.Fprintln(diag, err)
+				return 1
+			}
+			fmt.Fprintln(out, "Draft submitted for review.")
+			return 0
 		}
 		results = append(results, rendered)
 	}

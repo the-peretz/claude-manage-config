@@ -1,2 +1,9 @@
 .DS_Store
 /.superpowers/
+
+/web/node_modules/
+/web/dist/
+/.offline.*/
+/bin/
+/.env
+/data/

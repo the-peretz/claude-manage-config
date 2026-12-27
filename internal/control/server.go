@@ -1,0 +1,394 @@
+// Package control manages workspace drafts, approvals and identity.
+package control
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"cmc/internal/auth"
+	"cmc/internal/policy"
+	"cmc/internal/storage"
+)
+
+// GitVerifier returns the revision ID verified in a reviewed, protected-branch merge.
+type GitVerifier interface {
+	Verify(ctx context.Context, workspace string, pr int, id string) (string, error)
+}
+
+type Server struct {
+	Store     *storage.Store
+	Workspace string
+	Git       GitVerifier
+	Web       http.Handler
+	// PrepareRelease may stage signed delivery data before the approval commits.
+	// It must not publish anything before the workspace transaction succeeds.
+	PrepareRelease func(context.Context, *Document, Revision) error
+}
+
+type Revision struct {
+	ID       string          `json:"id"`
+	YAML     string          `json:"yaml"`
+	Target   string          `json:"target"`
+	Rendered string          `json:"rendered"`
+	Status   string          `json:"status"`
+	Mode     string          `json:"mode"`
+	Renderer string          `json:"renderer"`
+	Rollout  json.RawMessage `json:"rollout,omitempty"`
+	Base     int64           `json:"base"`
+	Sequence int64           `json:"sequence"`
+	PR       int             `json:"pr,omitempty"`
+}
+
+type Event struct {
+	At     time.Time `json:"at"`
+	Actor  string    `json:"actor"`
+	Action string    `json:"action"`
+	ID     string    `json:"id,omitempty"`
+}
+
+type State struct {
+	Workspace string            `json:"workspace"`
+	Version   int64             `json:"version"`
+	Mode      string            `json:"mode"`
+	Candidate *Revision         `json:"candidate,omitempty"`
+	Active    *Revision         `json:"active,omitempty"`
+	History   []Revision        `json:"history"`
+	Devices   []json.RawMessage `json:"devices"`
+	Audit     []Event           `json:"audit"`
+}
+
+// Document is private. Serialize only State for human clients.
+type Document struct {
+	State
+	Accounts map[string]auth.Account
+	Tokens   auth.Tokens
+	Drafts   []Revision
+}
+
+func (d *Document) Record(actor, action, id string) {
+	d.Audit = append(d.Audit, Event{time.Now().UTC(), actor, action, id})
+}
+
+func (s *Server) Bootstrap(ctx context.Context, username, password string) error {
+	v, _, err := s.Store.Load(ctx, s.Workspace)
+	if err != nil || v != 0 {
+		return err
+	}
+	if strings.HasPrefix(username, "service/") || strings.TrimSpace(username) == "" || strings.TrimSpace(password) == "" || s.Workspace == "" {
+		return errors.New("initial workspace requires a name, username and CMC_PASSWORD")
+	}
+	owner, err := auth.Local(password, auth.Roles)
+	if err != nil {
+		return err
+	}
+	d := &Document{State: State{Workspace: s.Workspace, Mode: "dashboard", Devices: []json.RawMessage{}, History: []Revision{}}, Accounts: map[string]auth.Account{username: owner}, Tokens: auth.Tokens{}}
+	d.Record(username, "bootstrap", "")
+	err = s.Save(ctx, d)
+	if errors.Is(err, storage.ErrConflict) {
+		return nil
+	}
+	return err
+}
+
+func (s *Server) Load(ctx context.Context) (*Document, error) {
+	version, data, err := s.Store.Load(ctx, s.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	var d Document
+	if err = json.Unmarshal(data, &d); err != nil {
+		return nil, err
+	}
+	if d.Workspace != s.Workspace || d.Version != version {
+		return nil, errors.New("inconsistent workspace")
+	}
+	return &d, nil
+}
+
+func (s *Server) Save(ctx context.Context, d *Document) error {
+	if d.Workspace != s.Workspace {
+		return errors.New("workspace mismatch")
+	}
+	next := *d
+	next.Version++
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err = s.Store.Save(ctx, s.Workspace, d.Version, data); err == nil {
+		d.Version++
+	}
+	return err
+}
+
+func respond(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(value)
+}
+func reject(w http.ResponseWriter, status int, message string) {
+	respond(w, status, map[string]string{"error": message})
+}
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if dec.Decode(v) != nil || dec.Decode(new(any)) != io.EOF {
+		reject(w, 400, "invalid JSON request")
+		return false
+	}
+	return true
+}
+
+func (s *Server) commit(w http.ResponseWriter, r *http.Request, d *Document) bool {
+	err := s.Save(r.Context(), d)
+	if errors.Is(err, storage.ErrConflict) {
+		reject(w, 409, "workspace changed, reload before submitting")
+	} else if err != nil {
+		reject(w, 500, "cannot save workspace")
+	}
+	return err == nil
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	if !strings.HasPrefix(r.URL.Path, "/api/") {
+		if s.Web != nil {
+			s.Web.ServeHTTP(w, r)
+		} else {
+			http.NotFound(w, r)
+		}
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	ctx := r.Context()
+	d, err := s.Load(ctx)
+	if err != nil {
+		reject(w, 500, "cannot load workspace")
+		return
+	}
+	if r.Method == "POST" && r.URL.Path == "/api/login" {
+		var in struct{ Username, Password string }
+		if !decode(w, r, &in) {
+			return
+		}
+		account := d.Accounts[in.Username]
+		if !account.Check(in.Password) {
+			reject(w, 401, "invalid credentials")
+			return
+		}
+		s.session(w, r, d, in.Username, account.Roles)
+		return
+	}
+	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	c, ok := d.Tokens.Authenticate(token, time.Now())
+	if !found || !ok {
+		reject(w, 401, "invalid credentials")
+		return
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/version" {
+		respond(w, 200, map[string]int64{"version": d.Version})
+		return
+	}
+	view := func() {
+		state := d.State
+		if !c.Has("owner") {
+			state.Audit = slices.Clone(d.Audit)
+			for i := range state.Audit {
+				state.Audit[i].Actor = "redacted"
+				state.Audit[i].ID = ""
+			}
+		}
+		respond(w, 200, struct {
+			State
+			Roles []string `json:"roles"`
+		}{state, c.Roles})
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/state" {
+		view()
+		return
+	}
+	if r.Method != "POST" {
+		reject(w, 404, "unknown API route")
+		return
+	}
+	var in struct {
+		Version                                    int64
+		YAML, Target, ID, Mode, Username, Password string
+		PR                                         int
+		Roles                                      []string
+		Rollout                                    json.RawMessage
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if r.URL.Path == "/api/logout" {
+		d.Tokens.Revoke(c.ID)
+		d.Record(c.Actor, "logout", c.ID)
+		if s.commit(w, r, d) {
+			respond(w, 200, map[string]bool{"ok": true})
+		}
+		return
+	}
+	if in.Version != d.Version {
+		reject(w, 409, "workspace changed, reload before submitting")
+		return
+	}
+	forbidden := func() { reject(w, 403, "permission denied") }
+	switch r.URL.Path {
+	case "/api/drafts":
+		if !c.Has("editor") && !c.Has("admin") {
+			forbidden()
+			return
+		}
+		if in.Target == "" {
+			reject(w, 400, "target required")
+			return
+		}
+		data, err := policy.Render([]byte(in.YAML), in.Target)
+		if err != nil {
+			reject(w, 400, err.Error())
+			return
+		}
+		rev := Revision{YAML: in.YAML, Target: in.Target, Rendered: string(data), Rollout: in.Rollout, Mode: d.Mode, Base: d.Version, Renderer: "v1", Status: "pending", Sequence: int64(len(d.History)) + 1}
+		frozen, err := json.Marshal(struct {
+			Workspace string
+			Revision  Revision
+		}{d.Workspace, rev})
+		if err != nil {
+			reject(w, 400, "invalid revision")
+			return
+		}
+		digest := sha256.Sum256(frozen)
+		rev.ID = hex.EncodeToString(digest[:])
+		d.Drafts = append(d.Drafts, rev)
+		d.Candidate = &rev
+		d.Record(c.Actor, "draft", rev.ID)
+	case "/api/settings":
+		if !c.Has("owner") {
+			forbidden()
+			return
+		}
+		if in.Mode != "git" && in.Mode != "dashboard" {
+			reject(w, 400, "unknown mode")
+			return
+		}
+		if d.Mode != in.Mode {
+			d.Candidate = nil
+			d.Mode = in.Mode
+			d.Record(c.Actor, "approval mode", d.Mode)
+		}
+	case "/api/approve":
+		if !c.Has("approver") {
+			forbidden()
+			return
+		}
+		if d.Candidate == nil || d.Candidate.ID != in.ID || d.Candidate.Mode != d.Mode {
+			reject(w, 409, "candidate changed")
+			return
+		}
+		rev := *d.Candidate
+		if d.Mode == "git" {
+			if in.PR < 1 || s.Git == nil {
+				reject(w, 403, "verified merge required")
+				return
+			}
+			id, err := s.Git.Verify(ctx, d.Workspace, in.PR, rev.ID)
+			if err != nil || id != rev.ID {
+				reject(w, 403, "cannot verify merge")
+				return
+			}
+			rev.PR = in.PR
+		} else if d.Mode != "dashboard" || in.PR != 0 {
+			reject(w, 400, "invalid approval route")
+			return
+		}
+		rev.Status = "approved"
+		if s.PrepareRelease != nil {
+			if err := s.PrepareRelease(ctx, d, rev); err != nil {
+				reject(w, 422, "release preparation failed")
+				return
+			}
+		}
+		d.Active = &rev
+		d.Candidate = nil
+		d.History = append(d.History, rev)
+		d.Record(c.Actor, "approve", rev.ID)
+	case "/api/accounts", "/api/tokens":
+		if !c.Has("owner") {
+			forbidden()
+			return
+		}
+		if len(in.Roles) == 0 {
+			reject(w, 400, "roles required")
+			return
+		}
+		for _, role := range in.Roles {
+			if !slices.Contains(auth.Roles, role) || r.URL.Path == "/api/tokens" && role == "owner" {
+				reject(w, 400, "invalid role")
+				return
+			}
+		}
+		if r.URL.Path == "/api/tokens" {
+			id, secret := d.Tokens.Issue("", in.Roles, time.Now().Add(30*24*time.Hour))
+			d.Record(c.Actor, "issue token", id)
+			if s.commit(w, r, d) {
+				respond(w, 200, map[string]any{"id": id, "token": secret, "version": d.Version})
+			}
+			return
+		}
+		if strings.HasPrefix(in.Username, "service/") || strings.TrimSpace(in.Username) == "" || strings.TrimSpace(in.Password) == "" {
+			reject(w, 400, "username and password required")
+			return
+		}
+		if _, ok := d.Accounts[in.Username]; ok {
+			reject(w, 409, "account exists")
+			return
+		}
+		acct, err := auth.Local(in.Password, in.Roles)
+		if err != nil {
+			reject(w, 400, "invalid password")
+			return
+		}
+		d.Accounts[in.Username] = acct
+		d.Record(c.Actor, "create account", in.Username)
+	case "/api/revoke":
+		if !c.Has("owner") && in.ID != c.ID {
+			forbidden()
+			return
+		}
+		if !d.Tokens.Revoke(in.ID) {
+			reject(w, 404, "credential not found")
+			return
+		}
+		d.Record(c.Actor, "revoke", in.ID)
+	default:
+		reject(w, 404, "unknown API route")
+		return
+	}
+	if s.commit(w, r, d) {
+		view()
+	}
+}
+
+func (s *Server) session(w http.ResponseWriter, r *http.Request, d *Document, username string, roles []string) {
+	now := time.Now()
+	for key, c := range d.Tokens {
+		if !now.Before(c.Expires) {
+			delete(d.Tokens, key)
+		}
+	}
+	id, token := d.Tokens.Issue(username, roles, now.Add(12*time.Hour))
+	d.Record(username, "login", id)
+	if s.commit(w, r, d) {
+		respond(w, 200, map[string]string{"token": token, "id": id})
+	}
+}
