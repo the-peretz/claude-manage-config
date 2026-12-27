@@ -1,4 +1,5 @@
 """Verify a local build archive without touching installed settings."""
+
 import hashlib
 import json
 import sys
@@ -20,14 +21,26 @@ with zipfile.ZipFile(archive) as z:
     suffix = ".exe" if "windows" in archive.name else ""
     for name in ("cmc", "agent", "cmc-server"):
         assert z.getinfo("bin/" + name + suffix).file_size > 100000
-    for name in ("web/dist/index.html", "README.md", "LICENSE", "SECURITY.md",
-                 "examples/managed.yaml", "docs/verification.md", "schemas/policy.json"):
+    for name in (
+        "web/dist/index.html",
+        "README.md",
+        "LICENSE",
+        "SECURITY.md",
+        "examples/managed.yaml",
+        "docs/verification.md",
+        "schemas/policy.json",
+    ):
         assert z.getinfo(name).file_size > 0
     manifest = json.loads(z.read("manifest.json"))
     for path, checksum in manifest["files"].items():
         assert hashlib.sha256(z.read(path)).hexdigest() == checksum
     assert set(manifest["files"]) == set(names) - {"manifest.json"}
     notices = z.read("THIRD_PARTY_NOTICES.txt").decode()
-    for name in ("github.com/crewjam/saml", "modernc.org/sqlite", "react-dom", "lucide-react"):
+    for name in (
+        "github.com/crewjam/saml",
+        "modernc.org/sqlite",
+        "react-dom",
+        "lucide-react",
+    ):
         assert name in notices
     print(archive.name, len(names), "entries verified")

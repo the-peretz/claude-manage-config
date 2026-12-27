@@ -41,4 +41,4 @@ The dashboard lists configured providers through `GET /api/sso/providers`. Start
 
 Pending requests, exchange tickets and the SAML replay cache are process-local. Use one server or ensure all steps of each login reach the same instance. Start sign-in again after a restart. Removing a mapping prevents new sign-ins through it after restart. Revoke existing credentials separately through `/api/revoke` and manage local password access independently. Dashboard logout ends the application session only.
 
-The automated tests use a synthetic HTTPS token service and locally signed SAML responses. Real provider configuration, browser cookie policies, proxy behavior and certificate rotation still need verification in your deployment.
+The automated tests use a synthetic HTTPS token service and locally signed SAML responses. A disposable Keycloak OIDC test also exercised sign-in, viewer authorization and logout in Chrome. Verify your provider configuration, browser cookie policies, proxy behavior and certificate rotation in your own deployment.

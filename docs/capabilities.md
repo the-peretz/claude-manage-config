@@ -11,7 +11,7 @@ cmc diff examples/policy.yaml examples/managed.yaml --target macos
 
 ## Compatibility
 
-Each Claude Code column describes what cmc renders for that target. Client loading and enforcement remain unverified on all three operating systems. Cowork has no renderer in v1. A Cowork target or a client selector fails validation.
+Each Claude Code column describes what cmc renders for that target. Claude Code 2.1.358 on Linux arm64 discovered a uniquely named managed agent in a network-disabled container. An empty-directory control did not list it. Other client loading and enforcement checks remain open. Cowork has no renderer in v1. A Cowork target or a client selector fails validation.
 
 | Capability | Claude Code macOS | Claude Code Linux | Claude Code Windows | Cowork |
 | --- | --- | --- | --- | --- |

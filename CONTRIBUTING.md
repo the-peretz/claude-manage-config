@@ -33,3 +33,10 @@ Use `sh tests/offline.sh` with Docker and a locally available alpine:3 image on 
 Run `python3 tests/upgrade.py` from a full Git clone. It builds the prior development snapshot and current source, signs a release, backs up SQLite and the signing key, upgrades, then restores the snapshot into a separate directory. Recovery is tested on both updated and pre-upgrade device roots. Keep delivery disconnected during restoration until the recovery sequence exceeds every version previously distributed.
 
 Run `python3 scripts/package.py` from a clean checkout to rebuild the dashboard and produce the host ZIP in `dist/`. Pass one or more target pairs such as `linux-amd64 windows-amd64 darwin-arm64` to cross-build. The script verifies the archive with `tests/release.py`, includes dependency notices and writes a SHA-256 sidecar. The checksum detects corruption but does not authenticate a download. Review notices and sign distribution artifacts independently before publication.
+
+## Optional local integration checks
+
+After creating a host archive on Linux or macOS, run these checks from the repository root. They require Docker and unzip.
+
+- `python3 tests/client.py` uses npm to obtain the pinned Linux Claude Code executable. Pull `golang:1.27.5` beforehand. The test starts the executable in a disposable container without networking and compares the agent list with and without the example agent. It sends no model prompt.
+- `python3 tests/collector.py` launches the packaged server with a temporary database and an OpenTelemetry Collector bound to a random loopback port. It verifies the selected event counters and checks for sample secret and policy strings in the collected output.

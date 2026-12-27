@@ -1,4 +1,5 @@
 """Build allowlisted ZIPs from tracked source and a freshly compiled dashboard."""
+
 import argparse
 import hashlib
 import json
@@ -19,19 +20,31 @@ def output(*args):
 
 
 def licenses(name, directory):
-    matches = sorted(p for p in directory.iterdir()
-                     if p.is_file() and p.name.upper().startswith(("LICENSE", "NOTICE", "COPYING")))
+    matches = sorted(
+        p
+        for p in directory.iterdir()
+        if p.is_file() and p.name.upper().startswith(("LICENSE", "NOTICE", "COPYING"))
+    )
     if not matches:
         raise RuntimeError(f"No license text for {name}")
-    return "".join(f"\n=== {name} / {p.name} ===\n\n" + p.read_text(encoding="utf-8") + "\n"
-                   for p in matches)
+    return "".join(
+        f"\n=== {name} / {p.name} ===\n\n" + p.read_text(encoding="utf-8") + "\n"
+        for p in matches
+    )
 
 
 def notices():
-    modules = output("go", "list", "-deps", "-f",
-                     "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}",
-                     "./cmd/...")
-    result = licenses(output("go", "env", "GOVERSION"), Path(output("go", "env", "GOROOT")))
+    modules = output(
+        "go",
+        "list",
+        "-deps",
+        "-f",
+        "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}",
+        "./cmd/...",
+    )
+    result = licenses(
+        output("go", "env", "GOVERSION"), Path(output("go", "env", "GOROOT"))
+    )
     for entry in sorted(set(modules.splitlines())):
         if entry:
             name, version, directory = entry.split(" ", 2)
@@ -39,7 +52,10 @@ def notices():
     packages = json.loads(Path("web/package-lock.json").read_text())["packages"]
     for path, pkg in sorted(packages.items()):
         if path and not pkg.get("dev"):
-            result += licenses(path.removeprefix("node_modules/") + " " + pkg["version"], Path("web", path))
+            result += licenses(
+                path.removeprefix("node_modules/") + " " + pkg["version"],
+                Path("web", path),
+            )
     return result.encode()
 
 
@@ -51,13 +67,30 @@ def build(target):
     system, arch = target.split("-")
     env.update(GOOS=system, GOARCH=arch)
     files = {}
-    tracked = output("git", "ls-files", "--", "LICENSE", "README.md", "SECURITY.md",
-                     "CONTRIBUTING.md", "docs/*.md", "examples/*.yaml", "schemas/*.json",
-                     "deploy/mdm").splitlines()
+    tracked = output(
+        "git",
+        "ls-files",
+        "--",
+        "LICENSE",
+        "README.md",
+        "SECURITY.md",
+        "CONTRIBUTING.md",
+        "docs/*.md",
+        "examples/*.yaml",
+        "schemas/*.json",
+        "deploy/mdm",
+    ).splitlines()
     for name in tracked:
         if name.startswith("docs/superpowers/"):
             continue
-        if Path(name).is_symlink() or Path(name).suffix not in ("", ".md", ".yaml", ".json", ".sh", ".ps1"):
+        if Path(name).is_symlink() or Path(name).suffix not in (
+            "",
+            ".md",
+            ".yaml",
+            ".json",
+            ".sh",
+            ".ps1",
+        ):
             raise ValueError(name)
         files[name] = Path(name).read_bytes()
     for path in Path("web/dist").rglob("*"):
@@ -69,34 +102,71 @@ def build(target):
     with tempfile.TemporaryDirectory(dir="dist") as tmp:
         for src, cmd in (("cli", "cmc"), ("server", "cmc-server"), ("agent", "agent")):
             dest = Path(tmp) / (cmd + (".exe" if system == "windows" else ""))
-            subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-o", dest,
-                            "./cmd/" + src], env=env, check=True, timeout=480)
+            subprocess.run(
+                [
+                    "go",
+                    "build",
+                    "-trimpath",
+                    "-buildvcs=false",
+                    "-o",
+                    dest,
+                    "./cmd/" + src,
+                ],
+                env=env,
+                check=True,
+                timeout=480,
+            )
             files["bin/" + dest.name] = dest.read_bytes()
-    metadata = dict(target=target, revision=output("git", "rev-parse", "HEAD"),
-                    files={name: digest(data) for name, data in files.items()})
-    files["manifest.json"] = (json.dumps(metadata, indent=2, sort_keys=True) + "\n").encode()
+    metadata = dict(
+        target=target,
+        revision=output("git", "rev-parse", "HEAD"),
+        files={name: digest(data) for name, data in files.items()},
+    )
+    files["manifest.json"] = (
+        json.dumps(metadata, indent=2, sort_keys=True) + "\n"
+    ).encode()
     dest = Path("dist", "cmc-" + target + ".zip")
     with zipfile.ZipFile(dest, "w") as archive:
         for name, data in sorted(files.items()):
             info = zipfile.ZipInfo(name)
             info.create_system = 3
-            info.external_attr = (0o100755 if name.startswith("bin/") or name.endswith(".sh") else 0o100644) << 16
-            archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=5)
-    dest.with_suffix(".zip.sha256").write_bytes(f"{digest(dest.read_bytes())}  {dest.name}\n".encode())
-    subprocess.run([sys.executable, "tests/release.py", str(dest)], timeout=45, check=True)
+            info.external_attr = (
+                0o100755
+                if name.startswith("bin/") or name.endswith(".sh")
+                else 0o100644
+            ) << 16
+            archive.writestr(
+                info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=5
+            )
+    dest.with_suffix(".zip.sha256").write_bytes(
+        f"{digest(dest.read_bytes())}  {dest.name}\n".encode()
+    )
+    subprocess.run(
+        [sys.executable, "tests/release.py", str(dest)], timeout=45, check=True
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("targets", nargs="*", help="OS-architecture pairs, defaults to this host")
-    targets = parser.parse_args().targets or [output("go", "env", "GOHOSTOS") + "-" + output("go", "env", "GOHOSTARCH")]
+    parser.add_argument(
+        "targets", nargs="*", help="OS-architecture pairs, defaults to this host"
+    )
+    targets = parser.parse_args().targets or [
+        output("go", "env", "GOHOSTOS") + "-" + output("go", "env", "GOHOSTARCH")
+    ]
     if output("git", "status", "--porcelain", "--untracked-files=normal"):
         raise SystemExit("Package a clean Git checkout")
     npm = "npm.cmd" if os.name == "nt" else "npm"
-    subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd="web", check=True, timeout=240)
+    subprocess.run(
+        [npm, "ci", "--no-audit", "--no-fund"], cwd="web", check=True, timeout=240
+    )
     subprocess.run([npm, "run", "build"], cwd="web", check=True, timeout=180)
     Path("dist").mkdir(exist_ok=True)
     for target in targets:
-        if target not in {s+"-"+a for s in ("darwin", "linux", "windows") for a in ("amd64", "arm64")}:
+        if target not in {
+            s + "-" + a
+            for s in ("darwin", "linux", "windows")
+            for a in ("amd64", "arm64")
+        }:
             raise SystemExit("Unsupported target")
         build(target)

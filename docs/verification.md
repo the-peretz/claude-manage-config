@@ -13,12 +13,22 @@ Local development evidence from 27 December 2026. This is a development preview.
 | Dashboard | Chrome smoke tests exercised local login, draft refresh, agent file review, approval, mobile width and logout. Mock routes exercised provider links and callback exchange. |
 | Delivery | A temporary server and endpoint exercised enrollment, signed installation, hash verification, managed agent content, uninstall and original file restoration. Unit tests exercise interrupted writes, recovery, tamper, replay, drift, thresholds and rollback. |
 | Integrations | Synthetic GitHub API, OIDC and SAML providers, and OTLP HTTP collector. macOS script execution used temporary directories. Parsed PowerShell syntax locally. |
-| Container | Compose configuration, image build, dashboard response, authenticated login restart and recreation without the bootstrap password checked with a temporary project and volume. |
+| Container | Compose configuration, image build, dashboard response, authenticated login, restart and recreation without the bootstrap password checked with a temporary project and volume. |
 | Dependency and source checks | Go module verification, go vet, govulncheck with Go 1.27.5, npm audit and Gitleaks history scan. Upgrade from the local Go 1.27.3 toolchain removed the scan findings. |
 
 ## Upgrade and concurrency rehearsal
 
 The upgrade test used development snapshot 3a08f80 and a cold SQLite backup with its signing key. Both a previously upgraded endpoint and an older endpoint accepted the higher-numbered recovery package under the original public key. A Go race-detector test with 500 revisions and 24 device reports, two in flight at once, completed without initial conflicts on a single server. Multiple server instances and administration writes can still produce HTTP 409.
+
+## Distribution checks
+
+Built and checksum-verified ZIPs for macOS, Linux and Windows on arm64 and amd64. Each ZIP includes native commands, the web dashboard, configuration examples, documentation, a file manifest and license notices. No code signing or notarization was performed.
+
+A disposable Linux arm64 Claude Code 2.1.358 client listed exactly one uniquely named managed agent with the expected description. The same client listed no matching agent with an empty directory. The container ran without network access. This test covers agent discovery only.
+
+The packaged macOS server sent draft and approval events to OpenTelemetry Collector 0.145.0 on loopback. Its debug output contained the expected metric and neither the generated credentials nor the sampled policy strings.
+
+Chrome completed OIDC sign-in against disposable Keycloak 26.2.5 and the packaged Linux arm64 server. The mapped viewer received HTTP 403 on a settings change. Logout succeeded and the revoked session returned HTTP 401. Both services used loopback with a temporary self-signed certificate. Cross-site cookie behavior and production TLS remain unverified.
 
 ## Before public release
 
