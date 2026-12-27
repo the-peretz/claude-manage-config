@@ -24,15 +24,17 @@ var segment = regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
 var digest = regexp.MustCompile("^[a-f0-9]{64}$")
 var unverified = errors.New("unable to confirm reviewed merge")
 
-func (g GitHub) Verify(ctx context.Context, workspace string, pr int, id string) (string, error) {
+func (g GitHub) Configured(workspace string) bool {
 	reviewer, err := strconv.ParseInt(g.Reviewer, 10, 64)
-	if err != nil || reviewer <= 0 {
-		return "", unverified
-	}
 	owner, repo, _ := strings.Cut(g.Repo, "/")
-	if !segment.MatchString(owner) || !segment.MatchString(repo) || !segment.MatchString(workspace) || !segment.MatchString(g.Branch) || !segment.MatchString(g.Reviewer) || g.Token == "" || pr < 1 || !digest.MatchString(id) {
+	return err == nil && reviewer > 0 && segment.MatchString(owner) && segment.MatchString(repo) && segment.MatchString(workspace) && segment.MatchString(g.Branch) && segment.MatchString(g.Reviewer) && g.Token != ""
+}
+
+func (g GitHub) Verify(ctx context.Context, workspace string, pr int, id string) (string, error) {
+	if !g.Configured(workspace) || pr < 1 || !digest.MatchString(id) {
 		return "", unverified
 	}
+	reviewer, _ := strconv.ParseInt(g.Reviewer, 10, 64)
 	if g.base == "" {
 		g.base = "https://api.github.com"
 	}

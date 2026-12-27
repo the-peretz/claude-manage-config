@@ -1,0 +1,10 @@
+title: Claude Manage Config
+description: Review and distribute Claude Code policies across macOS, Windows and Linux.
+theme: jekyll-theme-minimal
+logo: /logo.svg
+repository: the-peretz/claude-manage-config
+plugins:
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+exclude:
+  - superpowers

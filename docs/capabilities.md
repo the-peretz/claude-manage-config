@@ -1,6 +1,6 @@
 # Managed capabilities
 
-Start with [the extended policy](../examples/managed.yaml). Review the source and each target's output. For example, Windows omits the demo guard while Linux includes it. The first two previews show settings only. The diff also shows the new review agent.
+Start with [the extended policy](https://github.com/the-peretz/claude-manage-config/blob/main/examples/managed.yaml). Review the source and each target's output. For example, Windows omits the demo guard while Linux includes it. The first two previews show settings only. The diff also shows the new review agent.
 
 ```sh
 cmc validate examples/managed.yaml
@@ -24,7 +24,7 @@ The [installer](agent.md) writes files relative to one protected root. Place the
 
 ## Review rules
 
-The four fields in the [basic policy](../examples/policy.yaml) remain required. Optional sections must be nonempty. The [schema](../schemas/policy.json) checks their shape. Run cmc validation for duplicate keys, collisions, plugin membership and target checks.
+The four fields in the [basic policy](https://github.com/the-peretz/claude-manage-config/blob/main/examples/policy.yaml) remain required. Optional sections must be nonempty. The [schema](https://github.com/the-peretz/claude-manage-config/blob/main/schemas/policy.json) checks their shape. Run cmc validation for duplicate keys, collisions, plugin membership and target checks.
 
 - Each `guards` item appends its `deny` rule to the baseline denials in declaration order. Optional `exceptTargets` omits only that rule for a unique subset of declared platforms. At least one platform must retain the guard. Exceptions confer no explicit allow. Identical rules across guards and permissions fail validation. Review [permission patterns](https://code.claude.com/docs/en/permissions) for semantic overlaps.
 - Each `hooks` item specifies an `event` of `PreToolUse` or `PostToolUse` and a shell `command` for all tools. Treat commands as executable code. cmc neither runs them nor checks their portability. Check shell dependencies on every target. In a disposable Claude Code session, exercise a harmless tool with a pre-hook that exits 2 and verify the call is blocked. Repeat with exit 1 and empty output, which normally permits the call. A post-hook cannot undo a completed action. See [hook exit codes and Windows behavior](https://code.claude.com/docs/en/hooks).

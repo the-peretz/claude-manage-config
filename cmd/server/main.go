@@ -46,6 +46,9 @@ func main() {
 	if repo := os.Getenv("CMC_GITHUB_REPO"); repo != "" {
 		api.Git = integrations.GitHub{Repo: repo, Branch: env("CMC_GITHUB_BRANCH", "main"), Reviewer: os.Getenv("CMC_GITHUB_REVIEWER_ID"), Token: os.Getenv("CMC_GITHUB_TOKEN")}
 	}
+	if loadProfiles(api, os.Getenv("CMC_INTEGRATIONS_FILE")) != nil {
+		log.Fatal("cannot load integration profiles")
+	}
 	if path := os.Getenv("CMC_SIGNING_KEY"); path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { diffLines } from "diff";
 import {
+  Activity,
   Layers,
   GitPullRequest,
   Monitor,
@@ -15,6 +16,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import "./style.css";
+import PolicyEditor from "./PolicyEditor";
+import Integrations, { type Options } from "./Integrations";
+import { Fleet, Telemetry } from "./Fleet";
 
 type Revision = {
   assets?: Record<string, string>;
@@ -28,6 +32,7 @@ type Revision = {
 };
 type Entry = Record<string, unknown>;
 type State = {
+  integrations?: Options;
   workspace: string;
   version: number;
   roles: string[];
@@ -42,6 +47,7 @@ type State = {
 const nav = [
   ["Releases", GitPullRequest],
   ["Devices", Monitor],
+  ["Telemetry", Activity],
   ["Audit", History],
   ["Settings", Settings],
 ] as const;
@@ -124,7 +130,11 @@ function App() {
       );
       setState(next);
       setPr("");
-      setTab("Releases");
+      if (path === "integrations")
+        setProviders(
+          next.integrations.selected.sso ? next.integrations.providers : [],
+        );
+      if (path === "approve" || path === "advance") setTab("Releases");
     });
   }
   const [providers, setProviders] = useState<string[]>([]);
@@ -142,6 +152,14 @@ function App() {
       });
     }
   }, []);
+  const request = React.useCallback(
+    (path: string, body?: unknown) => api(path, token, body),
+    [token],
+  );
+  const refresh = React.useCallback(async () => {
+    const next = await request("state");
+    setState((old) => (old && next.version >= old.version ? next : old));
+  }, [request]);
   const alert = error && <div role="alert">{error}</div>;
   const brand = (
     <strong className="brand">
@@ -196,6 +214,15 @@ function App() {
       </main>
     );
   const { active, candidate, roles, mode } = state;
+  const shared = {
+    devices: state.devices,
+    audit: state.audit || [],
+    roles,
+    version: state.version,
+    workspace: state.workspace,
+    request,
+    refresh,
+  };
   const current = candidate || active;
   const pending = candidate && candidate.id !== active?.id;
   const stageDevices =
@@ -317,27 +344,13 @@ function App() {
               >
                 Discard local edits
               </button>
-              <label>
-                Target
-                <select
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  {["linux", "macos", "windows"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Policy YAML
-                <textarea
-                  required
-                  rows={13}
-                  spellCheck={false}
-                  value={yaml}
-                  onChange={(e) => setYaml(e.target.value)}
-                />
-              </label>
+              <PolicyEditor
+                yaml={yaml}
+                setYaml={setYaml}
+                target={target}
+                setTarget={setTarget}
+                onTemplate={() => setRollout("")}
+              />
               <label>
                 Rollout JSON (optional)
                 <textarea
@@ -516,11 +529,8 @@ function App() {
                 ))}
             </section>
           )}
-          {tab === "Devices" && (
-            <section className="panel">
-              <Records rows={state.devices} />
-            </section>
-          )}
+          {tab === "Devices" && <Fleet {...shared} />}
+          {tab === "Telemetry" && <Telemetry {...shared} />}
           {tab === "Audit" && (
             <section className="panel">
               <Records rows={state.audit} />
@@ -534,7 +544,15 @@ function App() {
                 <button
                   className="mode"
                   key={m}
-                  disabled={busy || !roles.includes("owner") || mode === m}
+                  disabled={
+                    busy ||
+                    !roles.includes("owner") ||
+                    mode === m ||
+                    (m === "git" &&
+                      !state.integrations?.git.includes(
+                        state.integrations.selected.git,
+                      ))
+                  }
                   onClick={() => change("settings", { mode: m })}
                 >
                   {mode === m && <Check />}
@@ -542,6 +560,15 @@ function App() {
                 </button>
               ))}
             </section>
+          )}
+          {tab === "Settings" && state.integrations && (
+            <Integrations
+              key={state.version}
+              options={state.integrations}
+              busy={busy}
+              gitMode={mode === "git"}
+              save={(integrations) => change("integrations", { integrations })}
+            />
           )}
         </main>
       </div>

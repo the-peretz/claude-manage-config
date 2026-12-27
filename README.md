@@ -51,11 +51,14 @@ For a native build, install Python 3, Node.js 22.12+ with npm, and Go. Run `pyth
 
 | Task | Guide |
 | --- | --- |
+| Install the CLI, dashboard and device agent | [Installation](docs/installation.md) |
+| Start from a template or edit permissions and YAML side by side | [Policy editor](docs/editor.md) |
+| Review device status across the fleet | [Fleet](docs/fleet.md) |
 | Configure local accounts, SQLite or PostgreSQL | [Server](docs/server.md) |
 | Submit changes from the CLI or API | [Connected workflow](docs/api.md) |
 | Review supported hooks, guard exceptions, plugins and Claude agents | [Capabilities](docs/capabilities.md) |
 | Configure OIDC or SAML | [Single sign-on](docs/sso.md) |
-| Review via GitHub or export operational counters | [Integrations](docs/integrations.md) |
+| Choose preconfigured GitHub and OTLP profiles or toggle SSO | [Integrations](docs/integrations.md) |
 | Enroll device agents and recover releases | [Rollouts](docs/rollouts.md) |
 | Install, verify or remove signed files | [Endpoint guide](docs/agent.md) |
 | Deliver through an existing device manager | [MDM wrappers](deploy/mdm/README.md) |

@@ -1,0 +1,30 @@
+---
+layout: default
+title: Operator guides
+---
+
+# Operator guides
+
+Claude Manage Config lets you preview policy changes locally or review them in a self-hosted dashboard before deploying signed packages to devices.
+
+**Development preview.** Start with disposable machines. Check [supported features](capabilities.md) and [verification results](verification.md) before deployment.
+
+## Review your first change
+
+1. [Install the tools](installation.md) and [preview a sample policy](quick-start.md) without changing machine settings.
+2. [Set up the server](server.md). Open **New draft** and [choose a template or edit YAML](editor.md).
+3. Submit the draft and review the changes to each file. Approval alone does not send files to devices.
+
+![Dashboard showing permission and agent changes before approval](release-review.png)
+
+## Deploy and monitor
+
+[Plan a staged rollout](rollouts.md), [install and verify signed files](agent.md) and [review fleet status](fleet.md). Device reports confirm installed files. They cannot confirm which settings Claude Code enforces.
+
+## Connect your workspace
+
+- [Configure OIDC or SAML](sso.md) for single sign-on.
+- [Manage integrations](integrations.md) to select preconfigured GitHub and OTLP profiles or toggle single sign-on.
+- [Submit drafts from the CLI or API](api.md).
+
+[Source repository](https://github.com/the-peretz/claude-manage-config) · [Security guidance](https://github.com/the-peretz/claude-manage-config/blob/main/SECURITY.md)

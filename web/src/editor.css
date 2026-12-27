@@ -1,0 +1,95 @@
+.policy-editor {
+  margin: 20px 0;
+}
+.policy-editor label {
+  margin: 0;
+  min-width: 0;
+}
+.policy-toolbar,
+.policy-platforms,
+.policy-line {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.policy-toolbar {
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.policy-toolbar label {
+  flex: 1 1 160px;
+}
+.policy-toolbar label:nth-child(2) {
+  flex-grow: 2;
+}
+.policy-editor p {
+  margin: 8px 0 14px;
+  font-size: 14px;
+}
+.policy-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  padding-block: 20px;
+  border-block: 1px solid #d8e0e6;
+}
+.policy-columns textarea {
+  min-height: 22rem;
+  resize: vertical;
+}
+.policy-columns fieldset {
+  min-width: 0;
+  margin: 16px 0 22px;
+  padding: 0;
+  border: none;
+}
+.policy-columns legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0;
+}
+.policy-platforms {
+  margin-top: 8px;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.policy-platforms label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+.policy-platforms input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #08715c;
+}
+.policy-group {
+  padding-block: 10px;
+  border-top: 1px solid #e6edf2;
+}
+.policy-line {
+  justify-content: space-between;
+}
+.policy-line strong {
+  text-transform: capitalize;
+}
+.policy-line input {
+  min-width: 0;
+  margin: 0;
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+}
+.policy-line button {
+  padding: 8px 10px;
+}
+.policy-line + .policy-line {
+  margin-top: 8px;
+}
+@media (max-width: 880px) {
+  .policy-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

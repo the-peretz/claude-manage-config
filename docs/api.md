@@ -9,6 +9,9 @@ Run the web app on the same origin as the Go API. Use HTTPS outside loopback. Cl
 | POST /api/drafts | Send version, yaml, target and optional rollout. |
 | POST /api/approve | Send version, id and optional pull request number pr. |
 | POST /api/settings | Send version and mode (`git` or `dashboard`). |
+| POST /api/integrations | Owners send version and a full integrations selection, for example `{"version":5,"integrations":{"git":"engineering","metrics":"","sso":true}}`. |
+
+Owners receive `integrations` in the workspace state. The `git`, `metrics` and `providers` arrays list available choices. The `selected` object contains the current values. An empty profile name disables that service. See [integration settings](integrations.md).
 
 The state contains `workspace`, numeric `version`, `mode`, `roles` (lowercase strings), `candidate`, `active`, `devices` and `audit`. The two revision objects may be absent. Each contains `id`, `yaml`, `target`, `rendered` (formatted JSON text) and `status`. Devices and audit are arrays. Edits and approvals use the last observed workspace version. Reload after a conflict and inspect the new revision before resubmitting.
 

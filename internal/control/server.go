@@ -27,14 +27,16 @@ type GitVerifier interface {
 }
 
 type Server struct {
-	reports    sync.Mutex
-	SSO        *identity.Manager
-	Metrics    *telemetry.Exporter
-	SigningKey ed25519.PrivateKey
-	Store      *storage.Store
-	Workspace  string
-	Git        GitVerifier
-	Web        http.Handler
+	reports        sync.Mutex
+	GitProfiles    map[string]GitVerifier
+	MetricProfiles map[string]*telemetry.Exporter
+	SSO            *identity.Manager
+	Metrics        *telemetry.Exporter
+	SigningKey     ed25519.PrivateKey
+	Store          *storage.Store
+	Workspace      string
+	Git            GitVerifier
+	Web            http.Handler
 	// PrepareRelease may stage signed delivery data before the approval commits.
 	// It must not publish anything before the workspace transaction succeeds.
 	PrepareRelease func(context.Context, *Document, Revision) error
@@ -79,6 +81,7 @@ type Document struct {
 	// Generation tracks every SQL write, including routine reports.
 	Generation   int64 `json:"generation,omitempty"`
 	sent         int
+	Selected     *Selection `json:"selected,omitempty"`
 	Fleet        map[string]*Device
 	DeviceTokens map[string]string
 	Packages     map[string][]byte
@@ -154,7 +157,7 @@ func (s *Server) save(ctx context.Context, d *Document, reviewChanged bool) erro
 		d.Generation = next.Generation
 		d.Version = next.Version
 		for _, event := range d.Audit[d.sent:] {
-			s.Metrics.Record(event.Action)
+			s.exporter(s.selection(d).Metrics).Record(event.Action)
 		}
 		d.sent = len(d.Audit)
 	}
@@ -257,10 +260,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				state.Audit[i].ID = ""
 			}
 		}
+		var options *integrationView
+		if c.Has("owner") {
+			options = s.options(d)
+		}
 		respond(w, 200, struct {
 			State
-			Roles []string `json:"roles"`
-		}{state, c.Roles})
+			Integrations *integrationView `json:"integrations,omitempty"`
+			Roles        []string         `json:"roles"`
+		}{state, options, c.Roles})
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/package" {
 		if !c.Has("admin") {
@@ -286,6 +294,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
+		Integrations                               *Selection
 		Version                                    int64
 		YAML, Target, ID, Mode, Username, Password string
 		PR                                         int
@@ -382,6 +391,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.Drafts = append(d.Drafts, rev)
 		d.Candidate = &rev
 		d.Record(c.Actor, "draft", rev.ID)
+	case "/api/integrations":
+		if !c.Has("owner") {
+			forbidden()
+			return
+		}
+		cfg := in.Integrations
+		if cfg == nil || (cfg.Git != "" && s.verifier(cfg.Git) == nil) || (cfg.Metrics != "" && s.exporter(cfg.Metrics) == nil) || (cfg.SSO && s.SSO == nil) {
+			reject(w, 400, "select provisioned integrations")
+			return
+		}
+		if cfg.Git == "" && d.Mode == "git" {
+			reject(w, 400, "switch to dashboard approval before disabling GitHub")
+			return
+		}
+		previous := s.selection(d)
+		if previous.Git != cfg.Git && d.Mode == "git" {
+			d.Candidate = nil
+		}
+		d.Selected = cfg
+		d.Record(c.Actor, "integrations", "git="+cfg.Git+",metrics="+cfg.Metrics+",sso="+map[bool]string{true: "on", false: "off"}[cfg.SSO])
 	case "/api/settings":
 		if !c.Has("owner") {
 			forbidden()
@@ -407,11 +436,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		rev := *d.Candidate
 		if d.Mode == "git" {
-			if in.PR < 1 || s.Git == nil {
+			verifier := s.verifier(s.selection(d).Git)
+			if in.PR < 1 || verifier == nil {
 				reject(w, 403, "verified merge required")
 				return
 			}
-			id, err := s.Git.Verify(ctx, d.Workspace, in.PR, rev.ID)
+			id, err := verifier.Verify(ctx, d.Workspace, in.PR, rev.ID)
 			if err != nil || id != rev.ID {
 				reject(w, 403, "cannot verify merge")
 				return

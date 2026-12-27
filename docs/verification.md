@@ -1,5 +1,7 @@
 # Release verification
 
+Historical evidence from before the visual editor, fleet dashboard, profile settings and installer changes. Those additions have not undergone the checks below.
+
 Local development evidence from 27 December 2026. This is a development preview. Tests use disposable roots, synthetic identities and local endpoints.
 
 | Area | Evidence |
