@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import "./style.css";
+import RolloutEditor, { parseRolloutJSON } from "./RolloutEditor";
 import PolicyEditor from "./PolicyEditor";
 import Integrations, { type Options } from "./Integrations";
 import { Fleet, Telemetry } from "./Fleet";
@@ -28,7 +29,11 @@ type Revision = {
   target: string;
   rendered: string;
   status: string;
-  rollout?: unknown;
+  rollout?: { stages: { devices: string[] }[] };
+};
+type Preview = {
+  revision: Revision;
+  signingConfigured: boolean;
 };
 type Entry = Record<string, unknown>;
 type State = {
@@ -42,6 +47,7 @@ type State = {
   devices: Entry[];
   audit: Entry[];
   history?: Revision[];
+  packageIds?: string[];
   progress?: { index: number; status: string; stages: { devices: string[] }[] };
 };
 const nav = [
@@ -99,6 +105,110 @@ function Records({ rows }: { rows: Entry[] }) {
     </div>
   );
 }
+function files(r?: Revision): Record<string, string> {
+  return r ? { "managed-settings.json": r.rendered, ...r.assets } : {};
+}
+
+function RevisionDiff({
+  active,
+  revision,
+  pending,
+}: {
+  active?: Revision;
+  revision: Revision;
+  pending: boolean;
+}) {
+  const before = files(pending ? active : undefined);
+  const after = files(revision);
+  const paths = Object.keys({ ...before, ...after }).sort();
+  return (
+    <>
+      {paths.map((path) => (
+        <section key={path}>
+          <h3>
+            {path}{" "}
+            {!(path in after)
+              ? "· Deleted"
+              : pending && !(path in before)
+                ? "· Added"
+                : ""}
+          </h3>
+          <pre>
+            {diffLines(before[path] || "", after[path] || "").map((l, i) => (
+              <span
+                className={l.added ? "added" : l.removed ? "removed" : ""}
+                key={i}
+              >
+                {l.value
+                  .replace(/^/gm, l.added ? "+ " : l.removed ? "− " : "  ")
+                  .trimEnd() + "\n"}
+              </span>
+            ))}
+          </pre>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function DraftPreview({
+  active,
+  preview,
+}: {
+  active?: Revision;
+  preview: Preview;
+}) {
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => {
+    heading.current?.focus();
+  }, [preview]);
+  const { revision, signingConfigured } = preview;
+  const stages = revision.rollout?.stages ?? [];
+  const devices = stages.reduce((sum, stage) => sum + stage.devices.length, 0);
+  return (
+    <section className="code" aria-label="Draft preview">
+      <h2 ref={heading} tabIndex={-1}>
+        Draft preview
+      </h2>
+      {active && active.target !== revision.target && (
+        <p>
+          Comparing the active {active.target} release with the proposed{" "}
+          {revision.target} release.
+        </p>
+      )}
+      <code>{revision.id}</code>
+      <p>
+        {revision.target} · {revision.mode} approval · {devices}{" "}
+        {devices === 1 ? "device" : "devices"} · {stages.length}{" "}
+        {stages.length === 1 ? "stage" : "stages"} ·{" "}
+        {signingConfigured ? "Signing configured" : "Signing not configured"}
+      </p>
+      {!signingConfigured && stages.length > 0 && (
+        <p role="alert">Configure signing before approving this rollout.</p>
+      )}
+      <RevisionDiff active={active} revision={revision} pending />
+    </section>
+  );
+}
+
+async function downloadPackage(id: string, token: string) {
+  const response = await fetch("/api/package?id=" + encodeURIComponent(id), {
+    headers: { Authorization: "Bearer " + token },
+    redirect: "error",
+  });
+  if (!response.ok)
+    throw Error("Cannot download signed package. Refresh and try again.");
+  const url = URL.createObjectURL(await response.blob());
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = id + ".json";
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+}
+
 function App() {
   const [state, setState] = useState<State>();
   const [token, setToken] = useState("");
@@ -110,6 +220,14 @@ function App() {
   const [target, setTarget] = useState("linux");
   const [pr, setPr] = useState("");
   const [rollout, setRollout] = useState("");
+  const [preview, setPreview] = useState<Preview>();
+  const previewGeneration = React.useRef(0);
+  React.useLayoutEffect(() => {
+    // Ignore late responses even if the user edits and then undoes a change.
+    previewGeneration.current++;
+    setPreview(undefined);
+  }, [yaml, target, rollout, state?.version, editing, token]);
+
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -160,7 +278,15 @@ function App() {
     const next = await request("state");
     setState((old) => (old && next.version >= old.version ? next : old));
   }, [request]);
-  const alert = error && <div role="alert">{error}</div>;
+  const alertRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (tab === "New draft" && error) alertRef.current?.focus();
+  }, [error, tab]);
+  const alert = error && (
+    <div role="alert" tabIndex={-1} ref={alertRef}>
+      {error}
+    </div>
+  );
   const brand = (
     <strong className="brand">
       <Layers size={24} /> Claude Manage Config
@@ -230,12 +356,24 @@ function App() {
   const assigned = state.devices.filter((d) =>
     stageDevices.includes(String(d.id)),
   );
-  function files(r?: Revision): Record<string, string> {
-    return r ? { "managed-settings.json": r.rendered, ...r.assets } : {};
+  function draftBody() {
+    return {
+      yaml,
+      target,
+      version: state?.version,
+      rollout: rollout.trim() ? parseRolloutJSON(rollout) : undefined,
+    };
   }
-  const before = files(pending ? active : undefined),
-    after = files(current);
-  const paths = Object.keys({ ...before, ...after }).sort();
+  async function previewDraft() {
+    const generation = previewGeneration.current;
+    setPreview(undefined);
+    try {
+      const result = await request("preview", draftBody());
+      if (generation === previewGeneration.current) setPreview(result);
+    } catch (error) {
+      if (generation === previewGeneration.current) throw error;
+    }
+  }
   return (
     <>
       <header>
@@ -319,15 +457,25 @@ function App() {
           {tab === "New draft" && (
             <form
               className="panel"
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  event.target instanceof HTMLInputElement
+                )
+                  event.preventDefault();
+              }}
               onSubmit={(e) => {
                 e.preventDefault();
+                if (
+                  pending &&
+                  !window.confirm(
+                    "Replace the pending draft with these changes?",
+                  )
+                )
+                  return;
+                setPreview(undefined);
                 void perform(async () => {
-                  const next = await api("drafts", token, {
-                    yaml,
-                    target,
-                    version: state.version,
-                    rollout: rollout.trim() ? JSON.parse(rollout) : undefined,
-                  });
+                  const next = await api("drafts", token, draftBody());
                   setEditing(false);
                   setState(next);
                   setTab("Releases");
@@ -351,17 +499,27 @@ function App() {
                 setTarget={setTarget}
                 onTemplate={() => setRollout("")}
               />
-              <label>
-                Rollout JSON (optional)
-                <textarea
-                  rows={3}
-                  value={rollout}
-                  onChange={(e) => setRollout(e.target.value)}
-                />
-              </label>
-              <button disabled={busy}>
-                Submit draft <ArrowRight />
-              </button>
+              <RolloutEditor
+                value={rollout}
+                onChange={setRollout}
+                target={target}
+                devices={state.devices}
+                history={state.history ?? []}
+              />
+              <div className="row">
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  onClick={() => void perform(previewDraft)}
+                >
+                  Preview changes
+                </button>
+                <button disabled={busy}>
+                  Submit draft <ArrowRight />
+                </button>
+              </div>
+              {preview && <DraftPreview active={active} preview={preview} />}
             </form>
           )}
           {tab === "Releases" &&
@@ -372,37 +530,11 @@ function App() {
                     <h2>{pending ? "Policy changes" : "Active release"}</h2>
                     <span className="chip">{current.target}</span>
                   </div>
-                  {paths.map((path) => (
-                    <section key={path}>
-                      <h3>
-                        {path}{" "}
-                        {!(path in after)
-                          ? "· Deleted"
-                          : pending && !(path in before)
-                            ? "· Added"
-                            : ""}
-                      </h3>
-                      <pre>
-                        {diffLines(before[path] || "", after[path] || "").map(
-                          (l, i) => (
-                            <span
-                              className={
-                                l.added ? "added" : l.removed ? "removed" : ""
-                              }
-                              key={i}
-                            >
-                              {l.value
-                                .replace(
-                                  /^/gm,
-                                  l.added ? "+ " : l.removed ? "− " : "  ",
-                                )
-                                .trimEnd() + "\n"}
-                            </span>
-                          ),
-                        )}
-                      </pre>
-                    </section>
-                  ))}
+                  <RevisionDiff
+                    active={active}
+                    revision={current}
+                    pending={!!pending}
+                  />
                   <details>
                     <summary>Source YAML</summary>
                     <pre>{current.yaml}</pre>
@@ -511,6 +643,18 @@ function App() {
                         <pre>{text}</pre>
                       </section>
                     ))}
+                    {roles.includes("admin") &&
+                      state.packageIds?.includes(r.id) && (
+                        <button
+                          className="quiet"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform(() => downloadPackage(r.id, token))
+                          }
+                        >
+                          Download signed package
+                        </button>
+                      )}
                     {(roles.includes("editor") || roles.includes("admin")) && (
                       <button
                         disabled={editing || busy}

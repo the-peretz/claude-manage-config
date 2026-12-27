@@ -4,13 +4,25 @@ Run `agent keygen -private signing.key -public signing.pub` outside the source t
 
 An approval without a rollout creates a record for review and, when a signing key is configured, an offline package. No device receives it automatically. An admin can download signed bytes with authenticated `GET /api/package?id=REVISION`. Keep those bytes unchanged. A server without a signing key rejects device rollouts.
 
+## Download a signed release
+
+On a source build after beta.1, sign in as an admin, open **Releases** and expand a revision under **Release history**. **Download signed package** appears when the server has a signed package for that revision. Keep the bytes unchanged. You can rename the file to `release.json` to follow the [offline installation guide](agent.md). Downloading a package does not advance the rollout.
+
 ## Enroll devices
 
 An admin sends `POST /api/enroll` with the current version from `GET /api/version`, a unique device ID and a target. For example, use `{"version":5,"id":"pilot-01","target":"linux"}`. Provision the returned token only to that device. Enrollment increments the version. Repeat for each machine. A device may retrieve only its own current assignment and report against that exact release.
 
 ## Define stages
 
-Paste this object into the draft form's rollout field after enrolling both devices. The API accepts the same object in `rollout`.
+In source builds after beta.1, open **New draft** and choose a target. Leave **Rollout** empty for review without delivery. To plan a pilot followed by a wider release, follow these steps.
+
+1. Choose **Add stage** and select one enrolled pilot device. Search by ID if the list is long. Only non-revoked devices on the selected platform are eligible.
+2. Keep the pilot at 300 seconds, 100% minimum success and 0% maximum failure. Leave automatic advancement off to require manual review after the window.
+3. Add a second stage and select the remaining devices. Each device can appear in only one stage. Choose automatic advancement only where appropriate. Remove any unavailable selections if you change the target.
+4. Optionally choose an approved recovery revision for this target and set a rollback threshold on the relevant stages. Review the [recovery behavior](#recover) before enabling it.
+5. Choose **Preview changes**. Verify the stage and device totals before submitting. Approval starts the first stage.
+
+The controls and **Rollout JSON** share the same plan. Use each JSON key only once. Clear the field entirely to remove delivery. To edit manually or use beta.1, paste this object after enrolling both devices. API clients send the same object in `rollout`.
 
 ```json
 {

@@ -6,6 +6,14 @@ Edit the name and add or remove rules in **Allow**, **Ask** and **Deny**. Each r
 
 If visual editing pauses, correct the source in **Policy YAML**. The server checks the full [v1 schema](https://github.com/the-peretz/claude-manage-config/blob/main/schemas/policy.json) and additional constraints when you submit the draft.
 
+## Preview before submitting
+
+Available in source builds after beta.1. Choose **Preview changes** in **New draft** to compare the rendered settings and managed agent files with the active release. The comparison includes removed files. With no active release, every file is new. If the active release targets another platform, review that difference as well.
+
+The server validates the policy and [rollout](rollouts.md#define-stages) using the same rules as submission. Check how many devices would receive the release and whether signing is configured. A server needs a signing key to approve device delivery. Preview sends the draft to the server without saving a revision, replacing the pending review, signing files or assigning devices.
+
+Run preview again after editing. If the workspace version has changed, refresh and review the latest state first. **Submit draft** is a separate action. The dashboard asks for confirmation when submitting would replace the pending candidate. Approval remains a separate decision.
+
 ## Templates
 
 Selecting a template displays its description. **Apply template** asks for confirmation before replacing the entire policy and clearing the rollout. The release target stays selected. All templates declare Linux, macOS and Windows.

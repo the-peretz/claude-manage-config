@@ -10,6 +10,8 @@ Review Claude Code policy changes before distributing them to macOS, Windows and
 
 [Download the 15-second demo (1080p MP4)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4) · [View a release review screenshot](docs/release-review.png) · [Operator guides](https://the-peretz.github.io/claude-manage-config/)
 
+**Available on main since beta.1** — [Preview a draft](docs/editor.md#preview-before-submitting) against the active release, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history. Build the dashboard and server together from source to use these features. The beta.1 downloads predate them.
+
 ## Get the source
 
 ```sh
@@ -43,7 +45,7 @@ export CMC_PASSWORD
 docker compose up --build
 ```
 
-Open [the local dashboard](http://127.0.0.1:8080) and sign in as `admin`. Select **New draft**, choose a target, and submit the sample policy. Review each file before approving. Approval alone sends nothing to devices. Configure a signing key and [rollout](docs/rollouts.md) for delivery.
+Open [the local dashboard](http://127.0.0.1:8080) and sign in as `admin`. Select **New draft**, choose a target, and submit the sample policy. Review each file before approving. Approving this sample without a rollout leaves devices unchanged. Configure a signing key and [rollout](docs/rollouts.md) for delivery.
 
 Compose persists SQLite in a named volume. Stop the foreground process with Ctrl+C. Use `docker compose down` to remove the containers while retaining data. Run `unset CMC_PASSWORD` after provisioning and start again with `docker compose up --force-recreate` to remove the bootstrap secret from the container environment. Subsequent starts reuse the existing account. Changing the bootstrap password does not reset it.
 

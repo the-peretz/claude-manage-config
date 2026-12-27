@@ -264,11 +264,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if c.Has("owner") {
 			options = s.options(d)
 		}
+		var packageIDs *[]string
+		if c.Has("admin") {
+			ids := make([]string, 0, len(d.Packages))
+			for id, pkg := range d.Packages {
+				if id != "" && len(pkg) > 0 {
+					ids = append(ids, id)
+				}
+			}
+			slices.Sort(ids)
+			packageIDs = &ids
+		}
 		respond(w, 200, struct {
 			State
+			PackageIDs   *[]string        `json:"packageIds,omitempty"`
 			Integrations *integrationView `json:"integrations,omitempty"`
 			Roles        []string         `json:"roles"`
-		}{state, options, c.Roles})
+		}{state, packageIDs, options, c.Roles})
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/package" {
 		if !c.Has("admin") {
@@ -353,7 +365,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Record(c.Actor, "evaluate stage", in.ID)
-	case "/api/drafts":
+	case "/api/drafts", "/api/preview":
 		if !c.Has("editor") && !c.Has("admin") {
 			forbidden()
 			return
@@ -388,6 +400,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		digest := sha256.Sum256(frozen)
 		rev.ID = hex.EncodeToString(digest[:])
+		if r.URL.Path == "/api/preview" {
+			respond(w, 200, struct {
+				Revision          Revision `json:"revision"`
+				SigningConfigured bool     `json:"signingConfigured"`
+			}{rev, len(s.SigningKey) == ed25519.PrivateKeySize})
+			return
+		}
 		d.Drafts = append(d.Drafts, rev)
 		d.Candidate = &rev
 		d.Record(c.Actor, "draft", rev.ID)

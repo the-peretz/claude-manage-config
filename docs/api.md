@@ -6,10 +6,16 @@ Run the web app on the same origin as the Go API. Use HTTPS outside loopback. Cl
 | --- | --- |
 | POST /api/login | Send username and password. Receive token. |
 | GET /api/state | Return the workspace state visible to the caller. |
+| POST /api/preview | Editors and admins send the draft body. Receive `revision` and `signingConfigured` without saving. Available in source builds after beta.1. |
+| GET /api/package?id=REVISION | Admins receive the signed package as raw JSON. Preserve its exact bytes. |
 | POST /api/drafts | Send version, yaml, target and optional rollout. |
 | POST /api/approve | Send version, id and optional pull request number pr. |
 | POST /api/settings | Send version and mode (`git` or `dashboard`). |
 | POST /api/integrations | Owners send version and a full integrations selection, for example `{"version":5,"integrations":{"git":"engineering","metrics":"","sso":true}}`. |
+
+Preview validates the selected target, YAML, rollout stages and recovery choice against the current workspace version. The response contains the proposed revision, including its rendered settings and optional assets. Its ID does not reserve a revision or create an approvable candidate. Submit separately to `/api/drafts`. After HTTP 409, reload state and compare again. A configured signing key indicates server configuration only. Preview does not attempt signing or delivery.
+
+On source builds after beta.1, admins can use `packageIds` in the state response to identify downloadable revisions. Treat an absent list as empty.
 
 Owners receive `integrations` in the workspace state. The `git`, `metrics` and `providers` arrays list available choices. The `selected` object contains the current values. An empty profile name disables that service. See [integration settings](integrations.md).
 

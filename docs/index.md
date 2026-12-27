@@ -13,7 +13,7 @@ Claude Manage Config lets you preview policy changes locally or review them in a
 
 1. [Install the tools](installation.md) and [preview a sample policy](quick-start.md) without changing machine settings.
 2. [Set up the server](server.md). Open **New draft** and [choose a template or edit YAML](editor.md).
-3. Submit the draft and review the changes to each file. Approval alone does not send files to devices.
+3. On a current source build, [preview the changes](editor.md#preview-before-submitting). Submit the draft and review each file. Leave the rollout blank for this first exercise so approval assigns nothing to devices.
 
 ![Dashboard showing permission and agent changes before approval](release-review.png)
 
