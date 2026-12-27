@@ -7,7 +7,7 @@ title: Operator guides
 
 Claude Manage Config lets you preview policy changes locally or review them in a self-hosted dashboard before deploying signed packages to devices.
 
-**Development preview.** Start with disposable machines. Check [supported features](capabilities.md) and [verification results](verification.md) before deployment.
+**[v0.1.0-beta.1 downloads and release notes](beta.md)**. Start with disposable machines. Check [supported features](capabilities.md) and [verification results](verification.md) before deployment.
 
 ## Review your first change
 

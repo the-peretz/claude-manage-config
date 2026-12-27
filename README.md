@@ -4,7 +4,7 @@
 
 Review Claude Code policy changes before distributing them to macOS, Windows and Linux. Preview a YAML policy offline, or run a self-hosted dashboard with approvals, signed packages and staged delivery.
 
-**Development preview.** Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
+**[v0.1.0-beta.1 downloads and release notes](docs/beta.md)**. Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
 
 ![Release review showing a managed agent and permission change before approval](docs/release-review.png)
 

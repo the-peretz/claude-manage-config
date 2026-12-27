@@ -63,7 +63,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build(target):
+def build(target, *, run_tests=True):
     system, arch = target.split("-")
     env.update(GOOS=system, GOARCH=arch)
     files = {}
@@ -79,7 +79,10 @@ def build(target):
         "docs/release-review.png",
         "examples/*.yaml",
         "schemas/*.json",
-        "deploy/mdm",
+        "deploy/mdm/Manage.ps1",
+        "deploy/mdm/README.md",
+        "deploy/mdm/jamf.sh",
+        "deploy/mdm/manage.sh",
     ).splitlines()
     for name in tracked:
         if name.startswith("docs/superpowers/"):
@@ -143,9 +146,10 @@ def build(target):
     dest.with_suffix(".zip.sha256").write_bytes(
         f"{digest(dest.read_bytes())}  {dest.name}\n".encode()
     )
-    subprocess.run(
-        [sys.executable, "tests/release.py", str(dest)], timeout=45, check=True
-    )
+    if run_tests:
+        subprocess.run(
+            [sys.executable, "tests/release.py", str(dest)], timeout=45, check=True
+        )
 
 
 if __name__ == "__main__":
@@ -153,7 +157,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "targets", nargs="*", help="OS-architecture pairs, defaults to this host"
     )
-    targets = parser.parse_args().targets or [
+    parser.add_argument(
+        "--build-only", action="store_true", help="Skip tests/release.py for each ZIP"
+    )
+    args = parser.parse_args()
+    targets = args.targets or [
         output("go", "env", "GOHOSTOS") + "-" + output("go", "env", "GOHOSTARCH")
     ]
     if output("git", "status", "--porcelain", "--untracked-files=normal"):
@@ -171,4 +179,4 @@ if __name__ == "__main__":
             for a in ("amd64", "arm64")
         }:
             raise SystemExit("Unsupported target")
-        build(target)
+        build(target, run_tests=not args.build_only)

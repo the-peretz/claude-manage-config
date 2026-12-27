@@ -28,11 +28,13 @@ python3 scripts/install.py --archive dist/cmc-linux-amd64.zip
 
 Windows users can run `py -3 scripts/install.py --archive dist/cmc-windows-amd64.zip`. Apple silicon uses `cmc-darwin-arm64.zip`. Use the architecture of your Python process.
 
-For a **published** [GitHub release](https://github.com/the-peretz/claude-manage-config/releases) with matching ZIPs and checksums, replace the example tag with the actual tag. Draft releases and CI artifacts are unavailable through this command.
+To download the [v0.1.0-beta.1 prerelease](beta.md) and its checksum, run this command from a trusted source checkout. The installer script is separate from the release ZIP.
 
 ```sh
-python3 scripts/install.py --release v1.2.3
+python3 scripts/install.py --release v0.1.0-beta.1
 ```
+
+On Windows run `py -3 scripts/install.py --release v0.1.0-beta.1`.
 
 Both modes verify the ZIP SHA-256, target and manifest file hashes before installation. A checksum obtained alongside a package protects against corruption. For independent verification pass `--sha256` with a trusted 64-digit hexadecimal ZIP digest in place of the sidecar. Only binaries, dashboard files and license notices are installed from a ZIP.
 
@@ -80,6 +82,28 @@ Uninstall checks managed files before deleting the launchers and recorded builds
 
 ## Package manager distribution
 
-The version tag workflow prepares a Homebrew formula for macOS and Linux and a Scoop manifest for Windows. Both use the six release ZIP checksums. They are draft assets for maintainer review. No public tap or bucket is required for the Python installation above.
+The tap and bucket install the version currently listed in the repository. Use the Python command above to select a specific tag. Choose one installation method and use it for upgrades.
 
-After publishing the corresponding ZIPs, maintainers can place `claude-manage-config.rb` in the `Formula` directory of a trusted Homebrew tap or `claude-manage-config.json` in a Scoop bucket. Use a stable absolute `CMC_DATABASE` path outside the package directory. The formula sets the dashboard directory. With Scoop, set `$env:CMC_WEB = Join-Path (scoop prefix claude-manage-config) 'web\dist'` in PowerShell before starting the server. Manage upgrades through the same package manager used for installation.
+### Homebrew on macOS or Linux
+
+```sh
+brew tap the-peretz/cmc https://github.com/the-peretz/claude-manage-config.git
+brew install the-peretz/cmc/claude-manage-config
+mkdir -p "$HOME/.claude-manage-config/data"
+export CMC_DATABASE="$HOME/.claude-manage-config/data/cmc.db"
+```
+
+Homebrew sets `CMC_WEB` for the server.
+
+### Scoop on Windows
+
+```powershell
+scoop bucket add cmc https://github.com/the-peretz/claude-manage-config.git
+scoop install cmc/claude-manage-config
+$data = Join-Path $HOME '.claude-manage-config\data'
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+$env:CMC_DATABASE = Join-Path $data 'cmc.db'
+$env:CMC_WEB = Join-Path (scoop prefix claude-manage-config) 'web\dist'
+```
+
+For both package managers, set the environment variables in each new server session. The examples use the same database location as the Python installer. Choose a separate path for beta evaluation if that database already exists. Follow the password setup above before starting `cmc-server`.
