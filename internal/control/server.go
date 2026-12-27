@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -75,6 +74,8 @@ type State struct {
 
 // Document is private. Serialize only State for human clients.
 type Document struct {
+	// Generation tracks every SQL write, including routine reports.
+	Generation   int64 `json:"generation,omitempty"`
 	sent         int
 	Fleet        map[string]*Device
 	DeviceTokens map[string]string
@@ -119,7 +120,11 @@ func (s *Server) Load(ctx context.Context) (*Document, error) {
 	if err = json.Unmarshal(data, &d); err != nil {
 		return nil, err
 	}
-	if d.Workspace != s.Workspace || d.Version != version {
+	if d.Generation == 0 {
+		// Older snapshots used the review version as the SQL generation.
+		d.Generation = d.Version
+	}
+	if d.Workspace != s.Workspace || d.Generation != version || d.Version < 1 || d.Version > version {
 		return nil, errors.New("inconsistent workspace")
 	}
 	d.sent = len(d.Audit)
@@ -127,17 +132,25 @@ func (s *Server) Load(ctx context.Context) (*Document, error) {
 }
 
 func (s *Server) Save(ctx context.Context, d *Document) error {
+	return s.save(ctx, d, true)
+}
+
+func (s *Server) save(ctx context.Context, d *Document, reviewChanged bool) error {
 	if d.Workspace != s.Workspace {
 		return errors.New("workspace mismatch")
 	}
 	next := *d
-	next.Version++
+	next.Generation++
+	if reviewChanged {
+		next.Version++
+	}
 	data, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}
-	if err = s.Store.Save(ctx, s.Workspace, d.Version, data); err == nil {
-		d.Version++
+	if err = s.Store.Save(ctx, s.Workspace, d.Generation, data); err == nil {
+		d.Generation = next.Generation
+		d.Version = next.Version
 		for _, event := range d.Audit[d.sent:] {
 			s.Metrics.Record(event.Action)
 		}
@@ -155,17 +168,15 @@ func reject(w http.ResponseWriter, status int, message string) {
 	respond(w, status, map[string]string{"error": message})
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	dec.DisallowUnknownFields()
-	if dec.Decode(v) != nil || dec.Decode(new(any)) != io.EOF {
-		reject(w, 400, "invalid JSON request")
-		return false
-	}
-	return true
+	return decodeStrict(w, r, v)
 }
 
 func (s *Server) commit(w http.ResponseWriter, r *http.Request, d *Document) bool {
-	err := s.Save(r.Context(), d)
+	return s.commitChange(w, r, d, true)
+}
+
+func (s *Server) commitChange(w http.ResponseWriter, r *http.Request, d *Document, reviewChanged bool) bool {
+	err := s.save(r.Context(), d, reviewChanged)
 	if errors.Is(err, storage.ErrConflict) {
 		reject(w, 409, "workspace changed, reload before submitting")
 	} else if err != nil {
@@ -349,7 +360,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				rev.Assets[name] = string(content)
 			}
 		}
-		if _, err := d.plan(rev); err != nil {
+		if err := d.freezeRollout(&rev); err != nil {
 			reject(w, 400, err.Error())
 			return
 		}
@@ -400,6 +411,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				reject(w, 403, "cannot verify merge")
 				return
 			}
+			// Verification may take several heartbeats. Preserve their observations,
+			// but reject any intervening review or authorization change.
+			latest, err := s.Load(ctx)
+			if err != nil {
+				reject(w, 500, "cannot load workspace")
+				return
+			}
+			if latest.Version != in.Version || latest.Mode != "git" || latest.Candidate == nil || latest.Candidate.Mode != "git" || latest.Candidate.ID != rev.ID {
+				reject(w, 409, "workspace changed, reload before submitting")
+				return
+			}
+			if _, ok := latest.Tokens.Authenticate(token, time.Now()); !ok {
+				reject(w, 401, "invalid credentials")
+				return
+			}
+			d = latest
 			rev.PR = in.PR
 		} else if d.Mode != "dashboard" || in.PR != 0 {
 			reject(w, 400, "invalid approval route")

@@ -326,8 +326,8 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request, d *Document, tok
 	dev.At = now
 	dev.Status = report.Status
 	dev.Observed = observed
-	s.evaluate(d, now, false)
-	if s.commit(w, r, d) {
+	rolloutChanged := s.evaluate(d, now, false)
+	if s.commitChange(w, r, d, rolloutChanged) {
 		if report.Status == "drift" && dev.Assigned != report.ID {
 			reject(w, 409, "assignment superseded")
 			return

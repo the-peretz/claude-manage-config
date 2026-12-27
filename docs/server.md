@@ -28,7 +28,7 @@ Login returns a bearer token and its public ID. Sessions last 12 hours. Service 
 
 Authenticated clients can use `GET /api/version` to retrieve only the current numeric workspace version, for example `{"version":3}`.
 
-Successful writes, including login and logout, advance the workspace version. A conflicting write returns HTTP 409. Reload state and review the changes before submitting again. Mutations return the updated state except login, service credential creation and logout. Credentials and policy contents never appear in audit events.
+Administrative writes, login, logout and stage transitions advance the workspace version. Routine device reports use a separate storage generation, so an unchanged rollout does not invalidate a human review. Requests containing duplicate JSON fields are rejected. The server stores the validated rollout with explicit defaults before computing its revision ID. A conflicting write returns HTTP 409. Reload state and review the changes before submitting again. Mutations return the updated state except login, service credential creation and logout. Credentials and policy contents never appear in audit events.
 
 ## Approval and storage
 
