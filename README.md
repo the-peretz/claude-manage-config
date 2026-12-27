@@ -6,7 +6,9 @@ Review Claude Code policy changes before distributing them to macOS, Windows and
 
 **[v0.1.0-beta.1 downloads and release notes](docs/beta.md)**. Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
 
-![Release review showing a managed agent and permission change before approval](docs/release-review.png)
+[![15-second demo showing a policy rule, approval review and a device reporting drift in a sample workspace](.github/assets/demo.gif)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4)
+
+[Download the 15-second demo (1080p MP4)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4) · [View a release review screenshot](docs/release-review.png) · [Operator guides](https://the-peretz.github.io/claude-manage-config/)
 
 ## Get the source
 
