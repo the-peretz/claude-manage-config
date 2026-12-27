@@ -1,0 +1,63 @@
+.rollout-editor,
+.rollout-editor fieldset,
+.rollout-editor .rollout-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.rollout-editor {
+  margin: 20px 0;
+}
+.rollout-editor fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #d8e0e6;
+  border-radius: 10px;
+}
+.rollout-editor legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.rollout-editor p,
+.rollout-editor label {
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+}
+.rollout-editor .rollout-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+}
+.rollout-editor .rollout-devices {
+  max-height: 14rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.rollout-editor .rollout-check,
+.rollout-editor .rollout-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rollout-editor .rollout-check {
+  padding-block: 5px;
+  cursor: pointer;
+}
+.rollout-editor .rollout-check span {
+  color: #972b22;
+}
+.rollout-editor input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #08715c;
+}
+.rollout-editor .rollout-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.rollout-editor > button {
+  justify-self: start;
+}
