@@ -1,0 +1,23 @@
+{
+  "enabledPlugins": {
+    "commit-commands@claude-plugins-official": false
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "exit 0",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./demo.txt)"
+    ]
+  }
+}

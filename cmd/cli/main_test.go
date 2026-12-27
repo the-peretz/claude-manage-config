@@ -51,3 +51,11 @@ func TestCommands(t *testing.T) {
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestManagedDiff(t *testing.T) {
+	var out, diag bytes.Buffer
+	code := run([]string{"diff", "../../examples/managed.yaml", "../../examples/policy.yaml", "--target", "linux"}, &out, &diag)
+	if code != 0 || !bytes.Contains(out.Bytes(), []byte("--- old/.claude/agents/")) {
+		t.Fatalf("missing agent deletion: %s %s", out.String(), diag.String())
+	}
+}

@@ -278,3 +278,8 @@ td {
 summary {
   overflow-wrap: anywhere;
 }
+
+h3 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

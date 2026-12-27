@@ -36,17 +36,18 @@ type Server struct {
 }
 
 type Revision struct {
-	ID       string          `json:"id"`
-	YAML     string          `json:"yaml"`
-	Target   string          `json:"target"`
-	Rendered string          `json:"rendered"`
-	Status   string          `json:"status"`
-	Mode     string          `json:"mode"`
-	Renderer string          `json:"renderer"`
-	Rollout  json.RawMessage `json:"rollout,omitempty"`
-	Base     int64           `json:"base"`
-	Sequence int64           `json:"sequence"`
-	PR       int             `json:"pr,omitempty"`
+	Assets   map[string]string `json:"assets,omitempty"`
+	ID       string            `json:"id"`
+	YAML     string            `json:"yaml"`
+	Target   string            `json:"target"`
+	Rendered string            `json:"rendered"`
+	Status   string            `json:"status"`
+	Mode     string            `json:"mode"`
+	Renderer string            `json:"renderer"`
+	Rollout  json.RawMessage   `json:"rollout,omitempty"`
+	Base     int64             `json:"base"`
+	Sequence int64             `json:"sequence"`
+	PR       int               `json:"pr,omitempty"`
 }
 
 type Event struct {
@@ -322,12 +323,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "target required")
 			return
 		}
-		data, err := policy.Render([]byte(in.YAML), in.Target)
+		files, err := policy.Files([]byte(in.YAML), in.Target)
 		if err != nil {
 			reject(w, 400, err.Error())
 			return
 		}
-		rev := Revision{YAML: in.YAML, Target: in.Target, Rendered: string(data), Rollout: in.Rollout, Mode: d.Mode, Base: d.Version, Renderer: "v1", Status: "pending", Sequence: int64(len(d.History)) + 1}
+		rev := Revision{YAML: in.YAML, Target: in.Target, Rendered: string(files["managed-settings.json"]), Rollout: in.Rollout, Mode: d.Mode, Base: d.Version, Renderer: "v1", Status: "pending", Sequence: int64(len(d.History)) + 1}
+		rev.Assets = map[string]string{}
+		for name, content := range files {
+			if name != "managed-settings.json" {
+				rev.Assets[name] = string(content)
+			}
+		}
 		if _, err := d.plan(rev); err != nil {
 			reject(w, 400, err.Error())
 			return

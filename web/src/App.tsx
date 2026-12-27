@@ -17,6 +17,7 @@ import {
 import "./style.css";
 
 type Revision = {
+  assets?: Record<string, string>;
   mode: string;
   id: string;
   yaml: string;
@@ -178,10 +179,12 @@ function App() {
   const assigned = state.devices.filter((d) =>
     stageDevices.includes(String(d.id)),
   );
-  const lines = diffLines(
-    pending ? active?.rendered || "" : "",
-    current?.rendered || "",
-  );
+  function files(r?: Revision): Record<string, string> {
+    return r ? { "managed-settings.json": r.rendered, ...r.assets } : {};
+  }
+  const before = files(pending ? active : undefined),
+    after = files(current);
+  const paths = Object.keys({ ...before, ...after }).sort();
   return (
     <>
       <header>
@@ -332,23 +335,37 @@ function App() {
                     <h2>{pending ? "Policy changes" : "Active release"}</h2>
                     <span className="chip">{current.target}</span>
                   </div>
-                  <pre>
-                    {lines.map((l, i) => (
-                      <span
-                        className={
-                          l.added ? "added" : l.removed ? "removed" : ""
-                        }
-                        key={i}
-                      >
-                        {l.value
-                          .replace(
-                            /^/gm,
-                            l.added ? "+ " : l.removed ? "− " : "  ",
-                          )
-                          .trimEnd() + "\n"}
-                      </span>
-                    ))}
-                  </pre>
+                  {paths.map((path) => (
+                    <section key={path}>
+                      <h3>
+                        {path}{" "}
+                        {!(path in after)
+                          ? "· Deleted"
+                          : pending && !(path in before)
+                            ? "· Added"
+                            : ""}
+                      </h3>
+                      <pre>
+                        {diffLines(before[path] || "", after[path] || "").map(
+                          (l, i) => (
+                            <span
+                              className={
+                                l.added ? "added" : l.removed ? "removed" : ""
+                              }
+                              key={i}
+                            >
+                              {l.value
+                                .replace(
+                                  /^/gm,
+                                  l.added ? "+ " : l.removed ? "− " : "  ",
+                                )
+                                .trimEnd() + "\n"}
+                            </span>
+                          ),
+                        )}
+                      </pre>
+                    </section>
+                  ))}
                   <details>
                     <summary>Source YAML</summary>
                     <pre>{current.yaml}</pre>
@@ -451,7 +468,12 @@ function App() {
                       {r.target} · {r.id.slice(0, 16)} · {r.status}
                     </summary>
                     <code>{r.id}</code>
-                    <pre>{r.rendered}</pre>
+                    {Object.entries(files(r)).map(([name, text]) => (
+                      <section key={name}>
+                        <h3>{name}</h3>
+                        <pre>{text}</pre>
+                      </section>
+                    ))}
                     {(roles.includes("editor") || roles.includes("admin")) && (
                       <button
                         disabled={editing || busy}

@@ -1,0 +1,18 @@
+apiVersion: v1
+name: engineering
+targets: [macos, windows, linux]
+permissions:
+  deny: ["Read(./.env)"]
+guards:
+  - deny: "Read(./demo.txt)"
+    exceptTargets: [windows]
+hooks:
+  - event: PreToolUse
+    command: "exit 0"
+knownPlugins: [commit-commands@claude-plugins-official]
+enabledPlugins:
+  commit-commands@claude-plugins-official: false
+agents:
+  - name: review
+    description: Review changes
+    prompt: Check the diff for defects.

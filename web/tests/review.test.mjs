@@ -21,7 +21,7 @@ test(
       await page
         .getByLabel("Policy YAML")
         .fill(
-          "name: demo\napiVersion: v1\ntargets: [linux]\npermissions: {ask: [Bash]}",
+          "name: demo\napiVersion: v1\ntargets: [linux]\npermissions: {ask: [Bash]}\nagents: [{name: review, description: Check, prompt: Review changes}]",
         );
       await page.getByRole("button", { name: "Refresh workspace" }).click();
       await page.getByText("Resume draft", { exact: true }).click();
@@ -31,6 +31,10 @@ test(
       );
       await page.getByText("Submit draft", { exact: true }).click();
       await page.locator("pre").getByText(/Bash/).first().waitFor();
+      await page
+        .getByRole("heading", { name: /review\.md/ })
+        .first()
+        .waitFor();
       await page.getByRole("button", { name: "Approve release" }).click();
       await page.getByText("Active release", { exact: true }).first().waitFor();
       await page.setViewportSize({ width: 375, height: 760 });

@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as temp:
                                           **api("version"))["token"]
             rollout = {"stages": [{"devices": ["sample"], "windowSeconds": 1,
                                    "minSuccess": 100}]}
-            draft = api("drafts", yaml=(root / "examples/policy.yaml").read_text(),
+            draft = api("drafts", yaml=(root / "examples/managed.yaml").read_text(),
                         target=target, rollout=rollout, **api("version"))
             api("approve", id=draft["candidate"]["id"], version=draft["version"])
             managed = path / "managed"
@@ -65,7 +65,12 @@ with tempfile.TemporaryDirectory() as temp:
             invoke("verify")
             assert "permissions" in json.loads(settings.read_text())
             assert api("state")["devices"][0]["status"] == "verified"
+            assets = list((managed / ".claude/agents").glob("*.md"))
+            assert assets
+            for name, content in draft["candidate"]["assets"].items():
+                assert (managed / name).read_bytes() == content.encode()
             invoke("uninstall")
+            assert not any(asset.exists() for asset in assets)
             assert settings.read_text() == "{}"
         finally:
             if process.poll() is None:

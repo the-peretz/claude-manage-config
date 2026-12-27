@@ -86,7 +86,11 @@ func (d *Document) plan(r Revision) (Plan, error) {
 	return plan, nil
 }
 func (r Revision) files() map[string][]byte {
-	return map[string][]byte{"managed-settings.json": []byte(r.Rendered)}
+	files := map[string][]byte{"managed-settings.json": []byte(r.Rendered)}
+	for name, data := range r.Assets {
+		files[name] = []byte(data)
+	}
+	return files
 }
 func hashes(files map[string][]byte) map[string]string {
 	out := map[string]string{}

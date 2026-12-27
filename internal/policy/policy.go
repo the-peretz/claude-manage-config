@@ -87,12 +87,18 @@ func document(data []byte) (*yaml.Node, error) {
 
 // Render checks one YAML document. An empty target validates without output.
 func Render(data []byte, target string) ([]byte, error) {
+	files, err := Files(data, target)
+	return files["managed-settings.json"], err
+}
+
+// Files returns the complete deployment payload. An empty target validates only.
+func Files(data []byte, target string) (map[string][]byte, error) {
 	root, err := document(data)
 	if err != nil {
 		return nil, err
 	}
 	required := []string{"apiVersion", "name", "targets", "permissions"}
-	obj, err := fields(root, "$", required...)
+	obj, err := fields(root, "$", append(required, "guards", "hooks", "agents", "enabledPlugins", "knownPlugins")...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,6 +147,11 @@ func Render(data []byte, target string) ([]byte, error) {
 			}
 		}
 	}
+	settings := map[string]any{"permissions": output}
+	files := make(map[string][]byte)
+	if err := extensions(obj, platforms, target, output, seen, settings, files); err != nil {
+		return nil, err
+	}
 	if target == "" {
 		return nil, nil
 	}
@@ -148,8 +159,9 @@ func Render(data []byte, target string) ([]byte, error) {
 	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(map[string]any{"permissions": output}); err != nil {
+	if err := enc.Encode(settings); err != nil {
 		return nil, err
 	}
-	return buf.Bytes(), nil
+	files["managed-settings.json"] = buf.Bytes()
+	return files, nil
 }
