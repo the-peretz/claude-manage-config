@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"log"
 	"net/http"
 	"os"
@@ -34,10 +36,22 @@ func main() {
 	}
 	defer db.Close()
 	api := &control.Server{Store: db, Workspace: env("CMC_WORKSPACE", "local"), Web: http.FileServer(http.Dir(env("CMC_WEB", "web/dist")))}
+	if path := os.Getenv("CMC_SIGNING_KEY"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			log.Fatal("cannot read signing key")
+		}
+		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
+		if err != nil || len(key) != ed25519.PrivateKeySize {
+			log.Fatal("invalid signing key")
+		}
+		api.SigningKey = key
+	}
 	if err := api.Bootstrap(ctx, env("CMC_USERNAME", "admin"), os.Getenv("CMC_PASSWORD")); err != nil {
 		log.Fatal("workspace bootstrap failed, check database and initial CMC_PASSWORD (1–72 bytes)")
 	}
 	cancel()
+	go api.RunRollouts(context.Background())
 	server := &http.Server{Handler: api, Addr: env("CMC_ADDR", "127.0.0.1:8080"), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Printf("serving workspace at %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil {

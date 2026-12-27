@@ -3,6 +3,7 @@ package control
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,10 +25,11 @@ type GitVerifier interface {
 }
 
 type Server struct {
-	Store     *storage.Store
-	Workspace string
-	Git       GitVerifier
-	Web       http.Handler
+	SigningKey ed25519.PrivateKey
+	Store      *storage.Store
+	Workspace  string
+	Git        GitVerifier
+	Web        http.Handler
 	// PrepareRelease may stage signed delivery data before the approval commits.
 	// It must not publish anything before the workspace transaction succeeds.
 	PrepareRelease func(context.Context, *Document, Revision) error
@@ -55,6 +57,7 @@ type Event struct {
 }
 
 type State struct {
+	Progress  *Progress         `json:"progress,omitempty"`
 	Workspace string            `json:"workspace"`
 	Version   int64             `json:"version"`
 	Mode      string            `json:"mode"`
@@ -67,6 +70,9 @@ type State struct {
 
 // Document is private. Serialize only State for human clients.
 type Document struct {
+	Fleet        map[string]*Device
+	DeviceTokens map[string]string
+	Packages     map[string][]byte
 	State
 	Accounts map[string]auth.Account
 	Tokens   auth.Tokens
@@ -189,6 +195,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if found && (r.URL.Path == "/api/assignment" || r.URL.Path == "/api/report") {
+		s.device(w, r, d, token)
+		return
+	}
 	c, ok := d.Tokens.Authenticate(token, time.Now())
 	if !found || !ok {
 		reject(w, 401, "invalid credentials")
@@ -200,6 +210,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	view := func() {
 		state := d.State
+		state.Devices = []json.RawMessage{}
+		for _, device := range d.Fleet {
+			dev := *device
+			if time.Since(dev.At) > 15*time.Minute {
+				dev.Status = "unknown"
+			}
+			b, _ := json.Marshal(dev)
+			state.Devices = append(state.Devices, b)
+		}
 		if !c.Has("owner") {
 			state.Audit = slices.Clone(d.Audit)
 			for i := range state.Audit {
@@ -211,6 +230,21 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			State
 			Roles []string `json:"roles"`
 		}{state, c.Roles})
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/package" {
+		if !c.Has("admin") {
+			reject(w, 403, "permission denied")
+			return
+		}
+		id := r.URL.Query().Get("id")
+		pkg := d.Packages[id]
+		if len(pkg) == 0 {
+			reject(w, 404, "no signed package")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(pkg)
+		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/state" {
 		view()
@@ -244,6 +278,41 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	forbidden := func() { reject(w, 403, "permission denied") }
 	switch r.URL.Path {
+	case "/api/revoke-device":
+		if !c.Has("admin") {
+			forbidden()
+			return
+		}
+		if !d.revokeDevice(in.ID) {
+			reject(w, 404, "device token not found")
+			return
+		}
+		d.Record(c.Actor, "revoke device", in.ID)
+	case "/api/enroll":
+		if !c.Has("admin") {
+			forbidden()
+			return
+		}
+		secret, ok := d.enroll(in.ID, in.Target)
+		if !ok {
+			reject(w, 400, "invalid device")
+			return
+		}
+		d.Record(c.Actor, "enroll", in.ID)
+		if s.commit(w, r, d) {
+			respond(w, 200, map[string]string{"token": secret})
+		}
+		return
+	case "/api/advance":
+		if !c.Has("approver") {
+			forbidden()
+			return
+		}
+		if d.Active == nil || d.Active.ID != in.ID || !s.evaluate(d, time.Now(), true) {
+			reject(w, 409, "stage not ready")
+			return
+		}
+		d.Record(c.Actor, "evaluate stage", in.ID)
 	case "/api/drafts":
 		if !c.Has("editor") && !c.Has("admin") {
 			forbidden()
@@ -259,6 +328,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rev := Revision{YAML: in.YAML, Target: in.Target, Rendered: string(data), Rollout: in.Rollout, Mode: d.Mode, Base: d.Version, Renderer: "v1", Status: "pending", Sequence: int64(len(d.History)) + 1}
+		if _, err := d.plan(rev); err != nil {
+			reject(w, 400, err.Error())
+			return
+		}
 		frozen, err := json.Marshal(struct {
 			Workspace string
 			Revision  Revision
@@ -317,6 +390,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				reject(w, 422, "release preparation failed")
 				return
 			}
+		}
+		if err := s.prepare(d, rev); err != nil {
+			reject(w, 422, "cannot sign rollout")
+			return
+		}
+		if len(rev.Rollout) == 0 {
+			d.Progress = nil
 		}
 		d.Active = &rev
 		d.Candidate = nil

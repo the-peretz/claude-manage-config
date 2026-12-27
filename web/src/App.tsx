@@ -36,6 +36,7 @@ type State = {
   devices: Entry[];
   audit: Entry[];
   history?: Revision[];
+  progress?: { index: number; status: string; stages: { devices: string[] }[] };
 };
 const nav = [
   ["Releases", GitPullRequest],
@@ -172,6 +173,11 @@ function App() {
   const { active, candidate, roles, mode } = state;
   const current = candidate || active;
   const pending = candidate && candidate.id !== active?.id;
+  const stageDevices =
+    state.progress?.stages[state.progress.index]?.devices || [];
+  const assigned = state.devices.filter((d) =>
+    stageDevices.includes(String(d.id)),
+  );
   const lines = diffLines(
     pending ? active?.rendered || "" : "",
     current?.rendered || "",
@@ -402,6 +408,37 @@ function App() {
                 </p>
               </section>
             ))}
+          {tab === "Releases" && active && state.progress && (
+            <section className="panel history">
+              <h2>
+                Stage {state.progress.index + 1} of{" "}
+                {state.progress.stages.length} · {state.progress.status}
+              </h2>
+              <code>{active.id}</code>
+              <p>
+                {assigned.length} targeted ·{" "}
+                {assigned.filter((d) => d.status === "verified").length}{" "}
+                verified ·{" "}
+                {assigned.filter((d) => d.status === "unknown").length} unknown
+                ·{" "}
+                {
+                  assigned.filter(
+                    (d) => d.status !== "verified" && d.status !== "unknown",
+                  ).length
+                }{" "}
+                need attention
+              </p>
+              {roles.includes("approver") &&
+                state.progress.status === "awaiting approval" && (
+                  <button
+                    disabled={busy}
+                    onClick={() => change("advance", { id: active.id })}
+                  >
+                    Advance rollout
+                  </button>
+                )}
+            </section>
+          )}
           {tab === "Releases" && !!state.history?.length && (
             <section className="panel history">
               <h2>Release history</h2>
@@ -413,7 +450,22 @@ function App() {
                     <summary>
                       {r.target} · {r.id.slice(0, 16)} · {r.status}
                     </summary>
+                    <code>{r.id}</code>
                     <pre>{r.rendered}</pre>
+                    {(roles.includes("editor") || roles.includes("admin")) && (
+                      <button
+                        disabled={editing || busy}
+                        onClick={() => {
+                          setEditing(true);
+                          setYaml(r.yaml);
+                          setTarget(r.target);
+                          setRollout("");
+                          setTab("New draft");
+                        }}
+                      >
+                        Use as recovery draft
+                      </button>
+                    )}
                   </details>
                 ))}
             </section>
