@@ -1,8 +1,19 @@
 # Claude Manage Config
 
+[![CI](https://github.com/the-peretz/claude-manage-config/actions/workflows/ci.yml/badge.svg)](https://github.com/the-peretz/claude-manage-config/actions/workflows/ci.yml) · [Quick start](docs/quick-start.md) · [Deployment guide](docs/rollouts.md) · [Report a vulnerability](https://github.com/the-peretz/claude-manage-config/security/advisories/new)
+
 Review Claude Code policy changes before distributing them to macOS, Windows and Linux. Preview a YAML policy offline, or run a self-hosted dashboard with approvals, signed packages and staged delivery.
 
 **Development preview.** Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
+
+![Release review showing a managed agent and permission change before approval](docs/release-review.png)
+
+## Get the source
+
+```sh
+git clone https://github.com/the-peretz/claude-manage-config.git
+cd claude-manage-config
+```
 
 ## Run a local ZIP
 

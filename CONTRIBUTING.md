@@ -40,3 +40,7 @@ After creating a host archive on Linux or macOS, run these checks from the repos
 
 - `python3 tests/client.py` uses npm to obtain the pinned Linux Claude Code executable. Pull `golang:1.27.5` beforehand. The test starts the executable in a disposable container without networking and compares the agent list with and without the example agent. It sends no model prompt.
 - `python3 tests/collector.py` launches the packaged server with a temporary database and an OpenTelemetry Collector bound to a random loopback port. It verifies the selected event counters and checks for sample secret and policy strings in the collected output.
+
+## Prepare a GitHub release
+
+A push of a version tag beginning with `v` runs the native CI matrix. If all three operating systems pass, the workflow builds and verifies six archives, checks their SHA-256 sidecars and creates a draft GitHub release. Maintainers should review the release notes, license notices, verification evidence and signing requirements before publishing. A push to main does not publish a release.

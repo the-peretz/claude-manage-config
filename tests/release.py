@@ -28,6 +28,7 @@ with zipfile.ZipFile(archive) as z:
         "SECURITY.md",
         "examples/managed.yaml",
         "docs/verification.md",
+        "docs/release-review.png",
         "schemas/policy.json",
     ):
         assert z.getinfo(name).file_size > 0

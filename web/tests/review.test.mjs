@@ -13,7 +13,9 @@ test(
     try {
       const page = await browser.newPage();
       page.setDefaultTimeout(5000);
-      await page.goto(process.env.CMC_TEST_URL);
+      const response = await page.goto(process.env.CMC_TEST_URL);
+      assert.match(response.headers()["content-security-policy"] || "", /frame-ancestors 'none'/);
+      assert.equal(response.headers()["referrer-policy"], "no-referrer");
       await page.getByLabel("Username").fill("admin");
       await page.getByLabel("Password").fill(process.env.CMC_PASSWORD);
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -35,6 +37,9 @@ test(
         .getByRole("heading", { name: /review\.md/ })
         .first()
         .waitFor();
+      if (process.env.UPDATE_REVIEW_SCREENSHOT === "1") {
+        await page.screenshot({ path: "../docs/release-review.png", fullPage: true });
+      }
       await page.getByRole("button", { name: "Approve release" }).click();
       await page.getByText("Active release", { exact: true }).first().waitFor();
       await page.setViewportSize({ width: 375, height: 760 });

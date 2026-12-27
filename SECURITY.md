@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Please report suspected vulnerabilities privately to the repository maintainer through the hosting platform's private vulnerability reporting feature when available. If no private channel is listed, request a private contact without disclosing details. Include affected versions, impact and a minimal synthetic reproduction. Never send live passwords, tokens, policies, signing keys or production logs.
+Please [report a vulnerability privately on GitHub](https://github.com/the-peretz/claude-manage-config/security/advisories/new). Keep sensitive details out of public issues. Include affected versions, impact and a minimal synthetic reproduction. Never send live passwords, tokens, policies, signing keys or production logs.
 
 ## Trust boundaries
 

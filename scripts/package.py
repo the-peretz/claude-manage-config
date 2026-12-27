@@ -76,6 +76,7 @@ def build(target):
         "SECURITY.md",
         "CONTRIBUTING.md",
         "docs/*.md",
+        "docs/release-review.png",
         "examples/*.yaml",
         "schemas/*.json",
         "deploy/mdm",
@@ -90,6 +91,7 @@ def build(target):
             ".json",
             ".sh",
             ".ps1",
+            ".png",
         ):
             raise ValueError(name)
         files[name] = Path(name).read_bytes()

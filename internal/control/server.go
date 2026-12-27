@@ -190,6 +190,9 @@ func (s *Server) commitChange(w http.ResponseWriter, r *http.Request, d *Documen
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	if !strings.HasPrefix(r.URL.Path, "/api/") {
 		if s.Web != nil {
 			s.Web.ServeHTTP(w, r)

@@ -48,3 +48,51 @@ jobs:
         run: python tests/upgrade.py
       - name: Verify native distribution
         run: python scripts/package.py
+
+  packages:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.5"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: python3 scripts/package.py darwin-arm64 darwin-amd64 linux-arm64 linux-amd64 windows-arm64 windows-amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-packages
+          path: dist/cmc-*.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft-release:
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-packages
+          path: dist
+      - name: Verify checksums and create an unpublished release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          test "$(find . -maxdepth 1 -name 'cmc-*.zip' | wc -l)" -eq 6
+          test "$(find . -maxdepth 1 -name 'cmc-*.zip.sha256' | wc -l)" -eq 6
+          sha256sum -c cmc-*.zip.sha256
+          gh release create "$TAG" --verify-tag --draft --generate-notes cmc-*.zip cmc-*.zip.sha256
