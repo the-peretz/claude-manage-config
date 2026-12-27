@@ -24,6 +24,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: "1.27.5"
@@ -41,3 +42,9 @@ jobs:
       - name: Chrome dashboard tests
         if: runner.os == 'Linux'
         run: python tests/browser.py
+
+      - name: Rehearse database upgrade and restore
+        if: runner.os == 'Linux'
+        run: python tests/upgrade.py
+      - name: Verify native distribution
+        run: python scripts/package.py

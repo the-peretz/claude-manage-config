@@ -27,3 +27,9 @@ Use `sh tests/offline.sh` with Docker and a locally available alpine:3 image on 
 - Test upgrades in a temporary workspace, including interrupted delivery and recovery.
 - Record client and platform versions when claiming compatibility. Distinguish a cross-build from a native runtime test.
 - Review dependency licenses before adding modules. See [security reporting](SECURITY.md) for sensitive issues.
+
+## Upgrade and release checks
+
+Run `python3 tests/upgrade.py` from a full Git clone. It builds the prior development snapshot and current source, signs a release, backs up SQLite and the signing key, upgrades, then restores the snapshot into a separate directory. Recovery is tested on both updated and pre-upgrade device roots. Keep delivery disconnected during restoration until the recovery sequence exceeds every version previously distributed.
+
+Run `python3 scripts/package.py` from a clean checkout to rebuild the dashboard and produce the host ZIP in `dist/`. Pass one or more target pairs such as `linux-amd64 windows-amd64 darwin-arm64` to cross-build. The script verifies the archive with `tests/release.py`, includes dependency notices and writes a SHA-256 sidecar. The checksum detects corruption but does not authenticate a download. Review notices and sign distribution artifacts independently before publication.

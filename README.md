@@ -4,6 +4,10 @@ Review Claude Code policy changes before distributing them to macOS, Windows and
 
 **Development preview.** Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
 
+## Run a local ZIP
+
+Extract the archive into a new directory. From its root run `./bin/cmc validate examples/managed.yaml`. Set the initial password as shown below and run `./bin/cmc-server` to use the bundled dashboard. On Windows use the corresponding .exe files. For a source checkout, use the following instructions.
+
 ## Preview a policy
 
 With Go 1.27.5 or a compatible patched toolchain, run these commands from the repository root.

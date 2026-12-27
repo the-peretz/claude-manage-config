@@ -22,3 +22,5 @@
 /agent
 /cmc-server
 *.exe
+
+/dist/

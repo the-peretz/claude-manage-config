@@ -3,6 +3,7 @@ package control
 import (
 	"bytes"
 	"cmc/internal/deployment"
+	"cmc/internal/storage"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -289,33 +290,52 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request, d *Document, tok
 		reject(w, 405, "wrong method")
 		return
 	}
-	var report struct {
-		ID, Status, Observed string
-		Hashes               map[string]string
-		Sequence             int64
-	}
+	var report deviceReport
 	if !decode(w, r, &report) {
 		return
 	}
-	rev := d.revision(dev.Assigned)
-	if rev == nil || report.ID != rev.ID || report.Sequence != rev.Sequence || !slices.Contains([]string{"verified", "failed", "drift", "restore_failed"}, report.Status) {
-		reject(w, 409, "invalid report")
+	code, message := s.recordReport(r.Context(), hex.EncodeToString(h[:]), report)
+	if code != 200 {
+		reject(w, code, message)
 		return
 	}
+	respond(w, 200, map[string]bool{"ok": true})
+}
+
+type deviceReport struct {
+	ID, Status, Observed string
+	Hashes               map[string]string
+	Sequence             int64
+}
+
+func (s *Server) recordReport(ctx context.Context, credential string, report deviceReport) (int, string) {
+	// Only serialize the read-modify-write section. Do not hold the lock
+	// while receiving the request body or writing the HTTP response.
+	s.reports.Lock()
+	defer s.reports.Unlock()
+	d, err := s.Load(ctx)
+	if err != nil {
+		return 500, "cannot load workspace"
+	}
+	dev := d.Fleet[d.DeviceTokens[credential]]
+	if dev == nil || dev.Revoked {
+		return 401, "unknown device"
+	}
+	rev := d.revision(dev.Assigned)
+	if rev == nil || report.ID != rev.ID || report.Sequence != rev.Sequence || !slices.Contains([]string{"verified", "failed", "drift", "restore_failed"}, report.Status) {
+		return 409, "invalid report"
+	}
 	if report.Status == "verified" && !maps.Equal(report.Hashes, hashes(rev.files())) {
-		reject(w, 409, "unexpected observed hashes")
-		return
+		return 409, "unexpected observed hashes"
 	}
 	observed := report.ID
 	if report.Status == "drift" && report.Observed != "" {
 		if len(report.Observed) != 64 {
-			reject(w, 409, "invalid drift revision")
-			return
+			return 409, "invalid drift revision"
 		}
 		prev := d.revision(report.Observed)
 		if prev == nil || prev.Target != dev.Target || prev.Sequence > rev.Sequence {
-			reject(w, 409, "invalid drift revision")
-			return
+			return 409, "invalid drift revision"
 		}
 		observed = report.Observed
 	}
@@ -327,11 +347,15 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request, d *Document, tok
 	dev.Status = report.Status
 	dev.Observed = observed
 	rolloutChanged := s.evaluate(d, now, false)
-	if s.commitChange(w, r, d, rolloutChanged) {
-		if report.Status == "drift" && dev.Assigned != report.ID {
-			reject(w, 409, "assignment superseded")
-			return
-		}
-		respond(w, 200, map[string]bool{"ok": true})
+	err = s.save(ctx, d, rolloutChanged)
+	if errors.Is(err, storage.ErrConflict) {
+		return 409, "workspace changed"
 	}
+	if err != nil {
+		return 500, "cannot save report"
+	}
+	if report.Status == "drift" && dev.Assigned != report.ID {
+		return 409, "assignment superseded"
+	}
+	return 200, ""
 }

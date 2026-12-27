@@ -16,6 +16,10 @@ Local development evidence from 27 December 2026. This is a development preview.
 | Container | Compose configuration, image build, dashboard response, authenticated login restart and recreation without the bootstrap password checked with a temporary project and volume. |
 | Dependency and source checks | Go module verification, go vet, govulncheck with Go 1.27.5, npm audit and Gitleaks history scan. Upgrade from the local Go 1.27.3 toolchain removed the scan findings. |
 
+## Upgrade and concurrency rehearsal
+
+The upgrade test used development snapshot 3a08f80 and a cold SQLite backup with its signing key. Both a previously upgraded endpoint and an older endpoint accepted the higher-numbered recovery package under the original public key. A Go race-detector test with 500 revisions and 24 device reports, two in flight at once, completed without initial conflicts on a single server. Multiple server instances and administration writes can still produce HTTP 409.
+
 ## Before public release
 
 - Run the serialized CI workflow on native Windows, macOS and Linux. Test installation paths, service startup, file permissions and restoration on disposable machines. A successful cross-build does not establish runtime support.

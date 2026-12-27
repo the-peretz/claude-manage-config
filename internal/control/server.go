@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"cmc/internal/auth"
@@ -26,6 +27,7 @@ type GitVerifier interface {
 }
 
 type Server struct {
+	reports    sync.Mutex
 	SSO        *identity.Manager
 	Metrics    *telemetry.Exporter
 	SigningKey ed25519.PrivateKey
