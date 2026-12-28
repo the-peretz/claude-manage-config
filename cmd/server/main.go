@@ -7,8 +7,11 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"cmc/internal/control"
@@ -69,11 +72,33 @@ func main() {
 	if err := api.Bootstrap(ctx, env("CMC_USERNAME", "admin"), os.Getenv("CMC_PASSWORD")); err != nil {
 		log.Fatal("workspace bootstrap failed, check database and initial CMC_PASSWORD (1–72 bytes)")
 	}
+	bindings := map[string]string{}
+	for name, d := range api.Destinations {
+		bindings[name] = d.Binding()
+	}
+	if len(bindings) > 0 && db.BindDestinations(ctx, api.Workspace, bindings) != nil {
+		log.Fatal("cannot bind notification profiles, check unique destinations and labels and use new names for changed destinations")
+	}
 	cancel()
-	go api.RunRollouts(context.Background())
+	run, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var workers sync.WaitGroup
+	workers.Go(func() { api.RunRollouts(run) })
+	workers.Go(func() { api.RunAlerts(run) })
 	server := &http.Server{Handler: api, Addr: env("CMC_ADDR", "127.0.0.1:8080"), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 20 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	log.Printf("serving workspace at %s", server.Addr)
-	if err := server.ListenAndServe(); err != nil {
+	workers.Go(func() {
+		<-run.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if server.Shutdown(shutdown) != nil {
+			_ = server.Close()
+		}
+	})
+	err = server.ListenAndServe()
+	stop()
+	workers.Wait()
+	if err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

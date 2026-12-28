@@ -71,14 +71,15 @@ type notificationFeed struct {
 	Events []notification `json:"events"`
 }
 
+var deploymentActions = []string{"scheduled", "schedule cancelled", "schedule expired", "stage assigned", "paused", "awaiting approval", "completed",
+	"automatic recovery", "drift", "failed", "restore_failed"}
+
 func (d *Document) notifications(owner bool) notificationFeed {
 	const limit = 50
 	feed := notificationFeed{Total: len(d.Audit), Events: []notification{}}
 	for i := len(d.Audit) - 1; i >= 0 && len(feed.Events) < limit; i-- {
 		e := d.Audit[i]
-		switch e.Action {
-		case "scheduled", "schedule cancelled", "schedule expired", "stage assigned", "paused", "awaiting approval", "completed",
-			"automatic recovery", "drift", "failed", "restore_failed":
+		if slices.Contains(deploymentActions, e.Action) {
 			if !owner {
 				e = e.redacted()
 			}

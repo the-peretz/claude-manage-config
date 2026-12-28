@@ -65,3 +65,13 @@ In state, `serverTime` is the snapshot time. A progress index of -1 means no sta
 Approvers can send `{"version":9,"id":"ACTIVE_REVISION_ID"}` to `POST /api/schedule/cancel` to stop future scheduled assignments. See [timing and recovery](rollouts.md#schedule-new-assignments).
 
 For scheduled rollouts, `progress.lastEvaluatedAt` records the last committed decision. The optional `schedulerCheckedAt` shows the latest periodic check on the responding replica for the current release and review version. It resets on restart. Idle checks do not write to the database.
+
+## Notification routes
+
+Owners can use `GET /api/notification-routes` for the review version, workspace label, available actions, profile names and types, delivery status and saved routes. Credentials remain on the server. Replace the full route list with `POST /api/notification-routes` using the current version.
+
+```json
+{"version":7,"routes":[{"profile":"ops","actions":["paused","failed"]}]}
+```
+
+An empty routes array disables delivery. Reload after a version conflict. [Destination setup and delivery semantics](integrations.md#deployment-notifications) apply to both databases.

@@ -17,6 +17,7 @@ import (
 
 	"cmc/internal/auth"
 	"cmc/internal/identity"
+	"cmc/internal/integrations"
 	"cmc/internal/policy"
 	"cmc/internal/storage"
 	"cmc/internal/telemetry"
@@ -34,18 +35,20 @@ type schedulerCheck struct {
 }
 
 type Server struct {
-	lastCheck      atomic.Pointer[schedulerCheck]
-	clock          func() time.Time
-	reports        sync.Mutex
-	GitProfiles    map[string]GitVerifier
-	MetricProfiles map[string]*telemetry.Exporter
-	SSO            *identity.Manager
-	Metrics        *telemetry.Exporter
-	SigningKey     ed25519.PrivateKey
-	Store          *storage.Store
-	Workspace      string
-	Git            GitVerifier
-	Web            http.Handler
+	NotificationLabel string
+	Destinations      map[string]*integrations.Destination
+	lastCheck         atomic.Pointer[schedulerCheck]
+	clock             func() time.Time
+	reports           sync.Mutex
+	GitProfiles       map[string]GitVerifier
+	MetricProfiles    map[string]*telemetry.Exporter
+	SSO               *identity.Manager
+	Metrics           *telemetry.Exporter
+	SigningKey        ed25519.PrivateKey
+	Store             *storage.Store
+	Workspace         string
+	Git               GitVerifier
+	Web               http.Handler
 	// PrepareRelease may stage signed delivery data before the approval commits.
 	// It must not publish anything before the workspace transaction succeeds.
 	PrepareRelease func(context.Context, *Document, Revision) error
@@ -90,6 +93,8 @@ type Document struct {
 	// Generation tracks every SQL write, including routine reports.
 	Generation   int64 `json:"generation,omitempty"`
 	sent         int
+	Routes       []notificationRoute `json:"notificationRoutes,omitempty"`
+	removed      []storage.RemovedRoute
 	Selected     *Selection `json:"selected,omitempty"`
 	Fleet        map[string]*Device
 	DeviceTokens map[string]string
@@ -162,7 +167,8 @@ func (s *Server) save(ctx context.Context, d *Document, reviewChanged bool) erro
 	if err != nil {
 		return err
 	}
-	if err = s.Store.Save(ctx, s.Workspace, d.Generation, data); err == nil {
+	if err = s.Store.SaveWithAlerts(ctx, s.Workspace, d.Generation, data, s.newAlerts(d), d.removed); err == nil {
+		d.removed = nil
 		d.Generation = next.Generation
 		d.Version = next.Version
 		for _, event := range d.Audit[d.sent:] {
@@ -306,6 +312,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Accounts           []accountView    `json:"accounts,omitempty"`
 			CurrentUser        string           `json:"currentUser,omitempty"`
 		}{state, checked, now, packageIDs, options, c.Roles, accounts, currentUser})
+	}
+	if r.URL.Path == "/api/notification-routes" {
+		if !c.Has("owner") {
+			reject(w, 403, "permission denied")
+			return
+		}
+		s.notificationRoutes(w, r, d, c.Actor, view)
+		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/package" {
 		if !c.Has("admin") {

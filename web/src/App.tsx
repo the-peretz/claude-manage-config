@@ -22,6 +22,7 @@ import RolloutEditor, { parseRolloutJSON } from "./RolloutEditor";
 import PolicyEditor from "./PolicyEditor";
 import PolicyTransfer from "./PolicyTransfer";
 import { exportPolicy } from "./policyFiles";
+import NotificationRoutes from "./NotificationRoutes";
 import Integrations, { type Options } from "./Integrations";
 import { Fleet, Telemetry } from "./Fleet";
 import {
@@ -870,6 +871,15 @@ function App() {
                 </button>
               ))}
             </section>
+          )}
+          {tab === "Settings" && roles.includes("owner") && (
+            <NotificationRoutes
+              key={"routes-" + state.version}
+              version={state.version}
+              request={request}
+              busy={busy}
+              save={(routes) => change("notification-routes", { routes })}
+            />
           )}
           {tab === "Settings" && state.integrations && (
             <Integrations

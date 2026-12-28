@@ -41,3 +41,36 @@ To offer multiple choices, set `CMC_INTEGRATIONS_FILE` to a protected JSON file 
 ```
 
 Supply the token through the specified server environment variable. Profile names start with a letter or digit, use ASCII letters, digits, underscores or hyphens and have at most 48 characters. Reserve `default` for environment settings. Use a new name when changing a profile's repository, branch or reviewer so that switching profiles requires fresh review. The browser receives profile names and provider types. URLs and credentials stay on the server. All replicas must use the same configuration.
+
+## Deployment notifications
+
+Available from main. Back up the database and matching keys before upgrading. Stop older replicas and deploy matching server and dashboard versions together. Migration 2 adds delivery storage even when routes are off. Before rollback, disable routes, allow in-flight requests to finish, stop the workers and follow the [rollout rollback procedure](rollouts.md#upgrade-and-rollback). Restoring old queues may repeat external messages.
+
+Restrict outbound traffic to approved receiver hosts with an egress policy. Deny access to metadata endpoints, private services and other destinations. Use direct HTTPS and keep the entire URL secret, including any path or query credentials. Exclude these values from logs, tracing and support bundles.
+
+Merge these synthetic profiles into the operator's `CMC_INTEGRATIONS_FILE` and inject the referenced variables through the server secret manager on every replica.
+
+```json
+{
+  "notificationLabel": "operations",
+  "notifications": {
+    "ops": {"type":"slack","urlEnv":"CMC_OPS_SLACK"},
+    "support": {"type":"teams","urlEnv":"CMC_SUPPORT_FLOW"},
+    "events": {"type":"webhook","urlEnv":"CMC_EVENTS_URL","tokenEnv":"CMC_EVENTS_TOKEN"}
+  }
+}
+```
+
+Choose a stable, non-sensitive label unique among workspaces sharing a receiver. Use 1–48 lowercase ASCII letters, digits or hyphens. Use a new profile name when changing a destination, including when rotating its URL. The database reserves the combination of provider, label and exact URL. Use one profile per binding. Separate databases and URL aliases require operator coordination to prevent duplicate event IDs. Disable the old route before retiring the profile. Keep profile names free of secrets.
+
+- For Slack, create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the intended channel.
+- For Teams, create a [Workflow](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook) that posts the incoming Adaptive Card to the intended destination. Assign a co-owner to maintain it. The adapter sends no Microsoft identity token. Only use the [Anyone trigger](https://support.microsoft.com/en-us/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498) if your tenant and security policy permit it. Otherwise leave this route off.
+- For a webhook, accept JSON and deduplicate using the Idempotency-Key header, which matches the eventId. Only generic profiles can send a bearer token. A sample payload is shown below.
+
+```json
+{"schema":"cmc.event.v1","eventId":"operations-42","action":"paused","at":"2027-01-05T08:05:00Z"}
+```
+
+As an owner, open **Settings → Deployment notifications**, enable each destination, choose events and save. The example is local. Only matching future events enter the queue. Removing a route cancels queued deliveries. An in-flight request can still arrive.
+
+Refresh delivery status to check pending counts, last acceptance and failure category. A provider can accept a message without a person reading it. Delivery can repeat after a crash. Transient failures use bounded retries within 24 hours. Terminal delivery records are retained for seven days. Delivery failures leave the rollout and dashboard bell available.

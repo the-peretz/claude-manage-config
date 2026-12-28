@@ -61,7 +61,7 @@ func migrate(ctx context.Context, db *sql.DB, driver string) error {
  workspace TEXT PRIMARY KEY,
  version BIGINT NOT NULL CHECK(version > 0),
  document BYTEA NOT NULL
- )`}
+ )`, alertMigration}
 	if version > len(migrations) {
 		return fmt.Errorf("unsupported database version %d", version)
 	}
@@ -90,6 +90,10 @@ func (s *Store) Load(ctx context.Context, workspace string) (int64, []byte, erro
 }
 
 func (s *Store) Save(ctx context.Context, workspace string, version int64, data []byte) error {
+	return s.SaveWithAlerts(ctx, workspace, version, data, nil, nil)
+}
+
+func (s *Store) SaveWithAlerts(ctx context.Context, workspace string, version int64, data []byte, alerts []Alert, removed []RemovedRoute) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -110,6 +114,9 @@ func (s *Store) Save(ctx context.Context, workspace string, version int64, data 
 	}
 	if n != 1 {
 		return ErrConflict
+	}
+	if err = saveAlerts(ctx, tx, workspace, alerts, removed); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
