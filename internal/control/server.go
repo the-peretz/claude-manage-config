@@ -253,6 +253,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, 401, "invalid credentials")
 		return
 	}
+	if r.URL.Path == "/api/reports/compliance" {
+		if !c.Has("admin") {
+			reject(w, 403, "permission denied")
+			return
+		}
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			reject(w, 405, "wrong method")
+			return
+		}
+		s.compliance(w, r, d)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/api/version" {
 		respond(w, 200, map[string]int64{"version": d.Version})
 		return

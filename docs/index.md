@@ -21,6 +21,8 @@ Claude Manage Config lets you preview policy changes locally or review them in a
 
 [Plan a staged rollout](rollouts.md), [install and verify signed files](agent.md) and [review fleet status](fleet.md). Device reports confirm installed files. They cannot confirm which settings Claude Code enforces.
 
+On main, [schedule assignments](rollouts.md#schedule-new-assignments), [route notifications](integrations.md#deployment-notifications) and [download compliance evidence](compliance.md).
+
 ## Connect your workspace
 
 - [Configure OIDC or SAML](sso.md) for single sign-on.

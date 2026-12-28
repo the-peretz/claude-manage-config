@@ -12,6 +12,8 @@ Review Claude Code policy changes before distributing them to macOS, Windows and
 
 **Available on main since beta.1** — [Preview a draft](docs/editor.md#preview-before-submitting) against the active release, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history. Build the dashboard and server together from source to use these features. The beta.1 downloads predate them.
 
+Source builds also support [policy import and export](docs/editor.md), [department and group targeting](docs/rollouts.md#target-a-department-or-group), [scheduled assignments](docs/rollouts.md#schedule-new-assignments), [Slack, Teams and webhooks](docs/integrations.md#deployment-notifications) and [fleet compliance PDFs](docs/compliance.md). Back up the database and keys and [review the upgrade instructions](docs/rollouts.md#upgrade-and-rollback) before starting the updated server. Startup migrates the database.
+
 ## Get the source
 
 ```sh

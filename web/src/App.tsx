@@ -22,6 +22,7 @@ import RolloutEditor, { parseRolloutJSON } from "./RolloutEditor";
 import PolicyEditor from "./PolicyEditor";
 import PolicyTransfer from "./PolicyTransfer";
 import { exportPolicy } from "./policyFiles";
+import Compliance from "./Compliance";
 import NotificationRoutes from "./NotificationRoutes";
 import Integrations, { type Options } from "./Integrations";
 import { Fleet, Telemetry } from "./Fleet";
@@ -79,12 +80,19 @@ const nav = [
   ["Devices", Monitor],
   ["Telemetry", Activity],
   ["Audit", History],
+  ["Reports", ShieldCheck],
   ["Settings", Settings],
 ] as const;
 const example =
   'apiVersion: v1\nname: engineering\ntargets: [linux, macos, windows]\npermissions:\n  ask:\n    - "Bash(*)"\n';
-async function api(path: string, token: string, body?: unknown) {
+async function api(
+  path: string,
+  token: string,
+  body?: unknown,
+  signal?: AbortSignal,
+) {
   const res = await fetch("/api/" + path, {
+    signal,
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
@@ -270,7 +278,8 @@ function App() {
     }
   }, []);
   const request = React.useCallback(
-    (path: string, body?: unknown) => api(path, token, body),
+    (path: string, body?: unknown, signal?: AbortSignal) =>
+      api(path, token, body, signal),
     [token],
   );
   const refresh = React.useCallback(async () => {
@@ -421,19 +430,21 @@ function App() {
       </header>
       <div className="wrap">
         <nav>
-          {nav.map(([name, Icon]) => (
-            <button
-              key={name}
-              aria-current={tab === name ? "page" : undefined}
-              onClick={() => {
-                setTab(name);
-                setError("");
-              }}
-            >
-              <Icon />
-              {name}
-            </button>
-          ))}
+          {nav
+            .filter(([name]) => name !== "Reports" || roles.includes("admin"))
+            .map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-current={tab === name ? "page" : undefined}
+                onClick={() => {
+                  setTab(name);
+                  setError("");
+                }}
+              >
+                <Icon />
+                {name}
+              </button>
+            ))}
         </nav>
         <main>
           <div className="row">
@@ -832,6 +843,16 @@ function App() {
           )}
           {tab === "Devices" && (
             <Fleet {...shared} busy={busy} change={change} />
+          )}
+          {tab === "Reports" && roles.includes("admin") && (
+            <Compliance
+              request={request}
+              devices={state.devices}
+              revisions={(state.history ?? [])
+                .filter((r) => r.status === "approved")
+                .map((r) => r.id)
+                .reverse()}
+            />
           )}
           {tab === "Telemetry" && <Telemetry {...shared} />}
           {tab === "Audit" && <Audit events={shared.audit} />}

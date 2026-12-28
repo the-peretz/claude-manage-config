@@ -1,0 +1,74 @@
+.evidence {
+  overflow-wrap: anywhere;
+}
+.evidence .criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+.evidence .criteria label,
+.evidence .criteria select {
+  min-width: 0;
+}
+.evidence table {
+  min-width: 920px;
+  table-layout: fixed;
+}
+.evidence th:nth-child(2) {
+  width: 6rem;
+}
+.evidence th:nth-child(7) {
+  width: 9rem;
+}
+.evidence td {
+  vertical-align: top;
+}
+.evidence .exception {
+  color: #8e4310;
+}
+.evidence .scroll {
+  margin-bottom: 1rem;
+}
+.evidence-summary {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.evidence-summary h3 {
+  margin: 0;
+}
+.evidence-summary progress {
+  flex: 1;
+  min-width: 8rem;
+  accent-color: #08715c;
+}
+.evidence-counts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  background: #d8e0e6;
+  border: 1px solid #d8e0e6;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.evidence-counts div {
+  background: #f5f7fa;
+  padding: 0.65rem 1rem;
+}
+.evidence-counts dt {
+  font-size: 0.85rem;
+  color: #526476;
+  text-transform: capitalize;
+}
+.evidence-counts dd {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .evidence-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

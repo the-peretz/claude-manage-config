@@ -75,3 +75,7 @@ Owners can use `GET /api/notification-routes` for the review version, workspace 
 ```
 
 An empty routes array disables delivery. Reload after a version conflict. [Destination setup and delivery semantics](integrations.md#deployment-notifications) apply to both databases.
+
+## Fleet evidence
+
+Admins can request `GET /api/reports/compliance?platform=linux&department=finance&group=pilot`. Each criterion is optional. Use `revision` with an approved release ID for current evidence about its frozen cohort. Filters intersect. The response includes workspace, asOf, version, filters, freshnessSeconds, verified, assigned, counts and rows. The [report guide](compliance.md) defines statuses and exclusions. The dashboard renders a PDF locally from this response.

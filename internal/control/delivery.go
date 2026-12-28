@@ -167,6 +167,13 @@ func (s *Server) prepare(d *Document, r Revision, plan Plan) error {
 	return nil
 }
 
+func (dev *Device) assign(id string) {
+	dev.Assigned = id
+	dev.Status = "unknown"
+	dev.Observed = ""
+	dev.At = time.Time{}
+}
+
 func (d *Document) advance(r *Revision, now time.Time, blocked string) bool {
 	p := d.Progress
 	if !p.hasNext() {
@@ -199,9 +206,7 @@ func (d *Document) advance(r *Revision, now time.Time, blocked string) bool {
 	p.Started = now
 	p.Status = "observing"
 	for _, name := range stage.Devices {
-		dev := d.Fleet[name]
-		dev.Assigned = r.ID
-		dev.Status = "unknown"
+		d.Fleet[name].assign(r.ID)
 	}
 	d.Record("system", "stage assigned", r.ID)
 	return true
@@ -226,8 +231,7 @@ func (s *Server) recoverRelease(d *Document) bool {
 	}
 	for _, dev := range d.Fleet {
 		if dev.Assigned == d.Active.ID {
-			dev.Assigned = r.ID
-			dev.Status = "unknown"
+			dev.assign(r.ID)
 		}
 	}
 	d.Active = &r

@@ -56,6 +56,15 @@ def notices():
                 path.removeprefix("node_modules/") + " " + pkg["version"],
                 Path("web", path),
             )
+            # Pako distributes the zlib notice in source headers only.
+            if path == "node_modules/pako":
+                source = Path("web", path, "lib/zlib/deflate.js").read_text(encoding="utf-8")
+                start = source.index("// (C)")
+                end = source.index("\n\n", start)
+                notice = source[start:end]
+                if "This notice may not be removed" not in notice:
+                    raise RuntimeError("Review the bundled pako zlib license")
+                result += "\n=== pako / zlib ===\n\n" + notice + "\n"
     return result.encode()
 
 

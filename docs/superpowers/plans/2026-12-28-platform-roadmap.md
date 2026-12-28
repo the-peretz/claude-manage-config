@@ -10,9 +10,9 @@
 
 ---
 
-## Proposed sequence and scope
+## Implementation sequence and scope
 
-These are design proposals for source builds. No release date or dependency purchase is assumed.
+These five increments are implemented for source builds. Each increment received a scope review and a code quality review. The individual plan checklists describe the original tasks and acceptance scenarios. Runtime verification remains open under the verification policy below. The existing beta packages predate this work.
 
 | Order | Plan | Operator outcome | Prerequisite |
 | --- | --- | --- | --- |
@@ -26,11 +26,11 @@ The numbering follows implementation order. Policy transfer is the smallest chan
 
 ## Integration checklist
 
-- [ ] Start a separate branch for each increment from the current public main. Read the linked plan, [platform design](../specs/2026-12-27-platform-design.md) and [contracts](contracts.md). Keep the private repository untouched.
-- [ ] Use one implementer per task. Review the diff against its acceptance examples, then review maintainability, data exposure, permissions and compatibility. Resolve material issues before merging.
-- [ ] Keep all new JSON fields optional for old documents. Do not regenerate historical IDs, signatures or approved revision contents. Old clients can continue to submit ungrouped, unscheduled rollouts. Deploy matching UI and server versions.
-- [ ] Document backup and rollback before the storage or schedule changes. Stop older replicas before enabling scheduled assignments. Older servers may ignore new fields and assign early. Roll back only after draining or cancelling schedules and reconciling device sequences. Restore a compatible database and key set together.
-- [ ] Build with `GOMAXPROCS=2 GOFLAGS=-p=1 python3 scripts/build.py`. Expect a bundled dashboard and three native commands. Run `git diff --cached --check` and `gitleaks git --staged --redact --no-banner .` before each scoped commit.
+- [x] Start a separate branch for each increment, stacking changes from the public main baseline. Read the linked plan, [platform design](../specs/2026-12-27-platform-design.md) and [contracts](contracts.md). Keep the private repository untouched.
+- [x] Use one implementer per task. Review the diff against its acceptance examples, then review maintainability, data exposure, permissions and compatibility. Resolve material issues before merging.
+- [x] Keep all new JSON fields optional for old documents. Do not regenerate historical IDs, signatures or approved revision contents. Old clients can continue to submit ungrouped, unscheduled rollouts. Deploy matching UI and server versions.
+- [x] Document backup and rollback before the storage or schedule changes. Stop older replicas before enabling scheduled assignments. Older servers may ignore new fields and assign early. Roll back only after draining or cancelling schedules and reconciling device sequences. Restore a compatible database and key set together.
+- [x] Build with `GOMAXPROCS=2 GOFLAGS=-p=1 python3 scripts/build.py`. Expect a bundled dashboard and three native commands. Run `git diff --cached --check` and `gitleaks git --staged --redact --no-banner .` before each scoped commit.
 
 ## Verification policy
 
