@@ -221,7 +221,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		account := d.Accounts[in.Username]
-		if !account.Check(in.Password) {
+		if len(account.Roles) == 0 || !account.Check(in.Password) {
 			reject(w, 401, "invalid credentials")
 			return
 		}
@@ -242,6 +242,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]int64{"version": d.Version})
 		return
 	}
+	if r.Method == "GET" && r.URL.Path == "/api/notifications" {
+		respond(w, 200, d.notifications(c.Has("owner")))
+		return
+	}
 	view := func() {
 		state := d.State
 		state.Devices = []json.RawMessage{}
@@ -256,13 +260,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !c.Has("owner") {
 			state.Audit = slices.Clone(d.Audit)
 			for i := range state.Audit {
-				state.Audit[i].Actor = "redacted"
-				state.Audit[i].ID = ""
+				state.Audit[i] = state.Audit[i].redacted()
 			}
 		}
 		var options *integrationView
+		var accounts []accountView
+		var currentUser string
 		if c.Has("owner") {
 			options = s.options(d)
+			accounts = d.accountViews()
+			currentUser = c.Actor
 		}
 		var packageIDs *[]string
 		if c.Has("admin") {
@@ -280,7 +287,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			PackageIDs   *[]string        `json:"packageIds,omitempty"`
 			Integrations *integrationView `json:"integrations,omitempty"`
 			Roles        []string         `json:"roles"`
-		}{state, packageIDs, options, c.Roles})
+			Accounts     []accountView    `json:"accounts,omitempty"`
+			CurrentUser  string           `json:"currentUser,omitempty"`
+		}{state, packageIDs, options, c.Roles, accounts, currentUser})
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/package" {
 		if !c.Has("admin") {
@@ -504,6 +513,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.Candidate = nil
 		d.History = append(d.History, rev)
 		d.Record(c.Actor, "approve", rev.ID)
+	case "/api/accounts/roles":
+		if !c.Has("owner") || in.Username == c.Actor {
+			forbidden()
+			return
+		}
+		if strings.TrimSpace(in.Username) == "" || !validRoles(in.Roles) {
+			reject(w, 400, "username and explicit valid roles required")
+			return
+		}
+		if _, ok := d.Accounts[in.Username]; !ok {
+			reject(w, 404, "account not found")
+			return
+		}
+		d.changeRoles(c.Actor, in.Username, in.Roles)
 	case "/api/accounts", "/api/tokens":
 		if !c.Has("owner") {
 			forbidden()
@@ -513,11 +536,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "roles required")
 			return
 		}
-		for _, role := range in.Roles {
-			if !slices.Contains(auth.Roles, role) || r.URL.Path == "/api/tokens" && role == "owner" {
-				reject(w, 400, "invalid role")
-				return
-			}
+		if !validRoles(in.Roles) || r.URL.Path == "/api/tokens" && slices.Contains(in.Roles, "owner") {
+			reject(w, 400, "invalid role")
+			return
 		}
 		if r.URL.Path == "/api/tokens" {
 			id, secret := d.Tokens.Issue("", in.Roles, time.Now().Add(30*24*time.Hour))
