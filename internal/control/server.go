@@ -280,7 +280,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state.Devices = []json.RawMessage{}
 		for _, device := range d.Fleet {
 			dev := *device
-			if now.Sub(dev.At) > 15*time.Minute {
+			if !dev.freshAt(now) {
 				dev.Status = "unknown"
 			}
 			b, _ := json.Marshal(dev)

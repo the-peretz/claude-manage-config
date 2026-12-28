@@ -344,3 +344,20 @@ func TestScheduleCloseDuringReportScan(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleFutureEvidence(t *testing.T) {
+	d := scheduledPilot()
+	p := d.Progress
+	p.Index, p.Started, p.Status = 0, opening, "observing"
+	p.Stages = []Stage{
+		{Devices: []string{"A"}, Minimum: 100, Automatic: true, Window: 1},
+		{Devices: []string{"B"}, Minimum: 100, Window: 1},
+	}
+	now := opening.Add(time.Hour)
+	a := d.Fleet["A"]
+	a.Assigned, a.Observed, a.Status, a.At = d.Active.ID, d.Active.ID, "verified", now.Add(time.Second)
+	s := Server{clock: func() time.Time { return now }}
+	if evidence(*a, now) != "pending" || !s.evaluate(d, false) || p.Status != "paused" || d.Fleet["B"].Assigned != "" {
+		t.Fatal("future verification incorrectly counted")
+	}
+}

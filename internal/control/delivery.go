@@ -167,6 +167,13 @@ func (s *Server) prepare(d *Document, r Revision, plan Plan) error {
 	return nil
 }
 
+const evidenceFreshness = 15 * time.Minute
+
+// A replica with a slower clock must not use evidence from its future.
+func (dev *Device) freshAt(now time.Time) bool {
+	return !dev.At.IsZero() && !dev.At.After(now) && now.Sub(dev.At) <= evidenceFreshness
+}
+
 func (dev *Device) assign(id string) {
 	dev.Assigned = id
 	dev.Status = "unknown"
@@ -288,7 +295,7 @@ func (d *Document) stageReports(now time.Time) (ok, bad int, validThrough time.T
 
 	for _, id := range st.Devices {
 		dev := d.Fleet[id]
-		if dev == nil || dev.Target != d.Active.Target || dev.Revoked || dev.Assigned != d.Active.ID || (dev.Status != "drift" && dev.Observed != d.Active.ID) || dev.At.Before(p.Started) || now.Sub(dev.At) > 15*time.Minute {
+		if dev == nil || dev.Target != d.Active.Target || dev.Revoked || dev.Assigned != d.Active.ID || (dev.Status != "drift" && dev.Observed != d.Active.ID) || dev.At.Before(p.Started) || !dev.freshAt(now) {
 			continue
 		}
 		switch dev.Status {
@@ -299,7 +306,7 @@ func (d *Document) stageReports(now time.Time) (ok, bad int, validThrough time.T
 		default:
 			continue
 		}
-		until := dev.At.Add(15 * time.Minute)
+		until := dev.At.Add(evidenceFreshness)
 		if validThrough.IsZero() || until.Before(validThrough) {
 			validThrough = until
 		}

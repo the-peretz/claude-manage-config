@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-const evidenceFreshness = 15 * time.Minute
-
 type complianceFilters struct {
 	Platform   string `json:"platform,omitempty"`
 	Department string `json:"department,omitempty"`
@@ -48,7 +46,7 @@ func evidence(d Device, now time.Time) string {
 		return "unassigned"
 	case d.Status == "unknown" || d.At.IsZero() || d.At.After(now):
 		return "pending"
-	case now.Sub(d.At) > evidenceFreshness:
+	case !d.freshAt(now):
 		return "stale"
 	case d.Status == "drift", d.Status == "failed", d.Status == "restore_failed":
 		return d.Status
