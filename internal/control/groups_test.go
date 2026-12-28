@@ -167,17 +167,17 @@ func TestGroupBlockedStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(t, s, admin, "revoke-device", body{"version": d.Version, "id": "D"}, 200)
-	if !s.evaluate(d, now, false) || s.Save(ctx, d) != storage.ErrConflict {
+	if !s.evaluate(d, false) || s.Save(ctx, d) != storage.ErrConflict {
 		t.Fatal("stale assignment was not rejected")
 	}
 	d, err = s.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.evaluate(d, now, false) || d.Progress.Status != "paused" || d.Progress.BlockedDevice != "D" || d.Fleet["B"].Assigned != "" || d.Fleet["D"].Assigned != "" || d.Audit[len(d.Audit)-1].Action != "paused" {
+	if !s.evaluate(d, false) || d.Progress.Status != "paused" || d.Progress.BlockedDevice != "D" || d.Fleet["B"].Assigned != "" || d.Fleet["D"].Assigned != "" || d.Audit[len(d.Audit)-1].Action != "paused" {
 		t.Fatal("stage did not pause atomically")
 	}
-	if s.evaluate(d, now, true) {
+	if s.evaluate(d, true) {
 		t.Fatal("manual approval bypassed blocked stage")
 	}
 }

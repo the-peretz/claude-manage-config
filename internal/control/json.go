@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -74,6 +75,10 @@ func decodePlan(raw json.RawMessage) (Plan, error) {
 }
 
 func (d *Document) freezeRollout(r *Revision) error {
+	return d.freezeRolloutAt(r, time.Now())
+}
+
+func (d *Document) freezeRolloutAt(r *Revision, now time.Time) error {
 	if len(r.Rollout) == 0 {
 		return nil
 	}
@@ -83,10 +88,14 @@ func (d *Document) freezeRollout(r *Revision) error {
 	}
 	// Preserve key presence here, including explicit nulls that typed decoding drops.
 	var input struct {
-		Stages []struct{ Devices, Selector json.RawMessage }
+		Stages   []struct{ Devices, Selector json.RawMessage }
+		Schedule json.RawMessage
 	}
 	if err := json.Unmarshal(r.Rollout, &input); err != nil {
 		return err
+	}
+	if input.Schedule != nil && (plan.Schedule == nil || gate(plan.Schedule, now) == "expired") {
+		return errors.New("provide a schedule with a usable future interval")
 	}
 	for i, src := range input.Stages {
 		st := &plan.Stages[i]

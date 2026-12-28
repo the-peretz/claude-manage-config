@@ -54,3 +54,17 @@ For example, select two Linux machines, set the department to `finance`, then cr
 **Preview changes** resolves eligible devices on the server. Submission freezes the IDs for approval. Changing membership later does not retarget that draft. A missing or revoked recipient blocks approval or pauses the entire upcoming stage before assignment. Submit a new reviewed plan to resolve it.
 
 Copying a release starts with its frozen IDs as individual choices. Choose **Resolve current members** to opt into a fresh membership list and inspect additions and removals. New devices never inherit a policy just by joining. Finish the Finance rollout before approving a separate Engineering policy. Policies never merge automatically, and devices outside the next release retain their last assignment.
+
+## Schedule new assignments
+
+On main, add stages, then choose **Set earliest start** for a single future start or **Add maintenance window** for an ordered list of UTC intervals. The editor also shows local time. Preview the schedule and the eligible devices. A start without windows permits assignment any time after that instant. With both configured, both conditions must pass.
+
+**Windows limit assignment time.** Offline devices may install an earlier assignment after a window closes. Manual offline packages are independent. Preauthorized emergency recovery may run outside the windows. The observation period is separate from the maintenance window.
+
+The server checks progress on device reports and roughly every 15 seconds. Approval can leave a release waiting for its first assignment. A delayed check can miss a window. The next permitted opening is used if one remains. A waiting automatic stage must still satisfy the health thresholds when the window opens. For a manual stage, refresh and choose **Advance rollout** during a window. A request outside the window never queues a manual approval.
+
+After the last opportunity, unassigned stages expire. An approver can choose **Cancel schedule** while future stages remain. Cancellation keeps current assignments and any applicable recovery monitoring. It never uninstalls files. Submit another draft to change times. Replacing a running rollout ends its progression and may require explicit confirmation. Refresh before making decisions.
+
+### Upgrade and rollback
+
+Back up the database and matching signing material first. Stop all older servers before enabling schedules. Older replicas can ignore timing fields. Deploy the dashboard and server together. Before downgrading, drain or cancel scheduled work, reconcile endpoint sequences and restore a compatible snapshot and keys without reusing release sequences.

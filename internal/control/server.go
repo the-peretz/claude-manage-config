@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"cmc/internal/auth"
@@ -26,7 +27,15 @@ type GitVerifier interface {
 	Verify(ctx context.Context, workspace string, pr int, id string) (string, error)
 }
 
+type schedulerCheck struct {
+	id      string
+	version int64
+	at      time.Time
+}
+
 type Server struct {
+	lastCheck      atomic.Pointer[schedulerCheck]
+	clock          func() time.Time
 	reports        sync.Mutex
 	GitProfiles    map[string]GitVerifier
 	MetricProfiles map[string]*telemetry.Exporter
@@ -248,10 +257,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	view := func() {
 		state := d.State
+		now := s.now()
 		state.Devices = []json.RawMessage{}
 		for _, device := range d.Fleet {
 			dev := *device
-			if time.Since(dev.At) > 15*time.Minute {
+			if now.Sub(dev.At) > 15*time.Minute {
 				dev.Status = "unknown"
 			}
 			b, _ := json.Marshal(dev)
@@ -282,14 +292,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			slices.Sort(ids)
 			packageIDs = &ids
 		}
+		var checked *time.Time
+		if check := s.lastCheck.Load(); check != nil && d.Active != nil && check.id == d.Active.ID && check.version == d.Version {
+			checked = &check.at
+		}
 		respond(w, 200, struct {
 			State
-			PackageIDs   *[]string        `json:"packageIds,omitempty"`
-			Integrations *integrationView `json:"integrations,omitempty"`
-			Roles        []string         `json:"roles"`
-			Accounts     []accountView    `json:"accounts,omitempty"`
-			CurrentUser  string           `json:"currentUser,omitempty"`
-		}{state, packageIDs, options, c.Roles, accounts, currentUser})
+			SchedulerCheckedAt *time.Time       `json:"schedulerCheckedAt,omitempty"`
+			ServerTime         time.Time        `json:"serverTime"`
+			PackageIDs         *[]string        `json:"packageIds,omitempty"`
+			Integrations       *integrationView `json:"integrations,omitempty"`
+			Roles              []string         `json:"roles"`
+			Accounts           []accountView    `json:"accounts,omitempty"`
+			CurrentUser        string           `json:"currentUser,omitempty"`
+		}{state, checked, now, packageIDs, options, c.Roles, accounts, currentUser})
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/package" {
 		if !c.Has("admin") {
@@ -340,6 +356,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Integrations                               *Selection
 		Version                                    int64
 		YAML, Target, ID, Mode, Username, Password string
+		ReplaceActiveID                            string `json:"replaceActiveId"`
 		PR                                         int
 		Roles                                      []string
 		Rollout                                    json.RawMessage
@@ -386,12 +403,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			respond(w, 200, map[string]string{"token": secret})
 		}
 		return
+	case "/api/schedule/cancel":
+		if !c.Has("approver") {
+			forbidden()
+			return
+		}
+		p := d.Progress
+		if d.Active == nil || d.Active.ID != in.ID || p.terminal() || p.Schedule == nil || !p.hasNext() || gate(p.Schedule, s.now()) == "expired" {
+			reject(w, 409, "no pending schedule for this revision")
+			return
+		}
+		p.Status = "cancelled"
+		p.LastEvaluatedAt = s.now()
+		p.PendingIndex = nil
+		d.Record(c.Actor, "schedule cancelled", in.ID)
 	case "/api/advance":
 		if !c.Has("approver") {
 			forbidden()
 			return
 		}
-		if d.Active == nil || d.Active.ID != in.ID || !s.evaluate(d, time.Now(), true) {
+		if d.Active == nil || d.Active.ID != in.ID || !s.evaluate(d, true) {
 			reject(w, 409, "stage not ready")
 			return
 		}
@@ -417,7 +448,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				rev.Assets[name] = string(content)
 			}
 		}
-		if err := d.freezeRollout(&rev); err != nil {
+		if err := d.freezeRolloutAt(&rev, s.now()); err != nil {
 			reject(w, 400, err.Error())
 			return
 		}
@@ -517,6 +548,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reject(w, 400, "invalid approval route")
 			return
 		}
+		plan, err := d.plan(rev)
+		if err != nil {
+			reject(w, 422, err.Error())
+			return
+		}
+		if gate(plan.Schedule, s.now()) == "expired" {
+			reject(w, 409, errExpired.Error())
+			return
+		}
+		if p := d.Progress; !p.terminal() && (plan.Schedule != nil || p.Schedule != nil) && (d.Active == nil || in.ReplaceActiveID != d.Active.ID) {
+			reject(w, 409, "confirm replacement of the active rollout")
+			return
+		}
 		rev.Status = "approved"
 		if s.PrepareRelease != nil {
 			if err := s.PrepareRelease(ctx, d, rev); err != nil {
@@ -524,12 +568,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := s.prepare(d, rev); err != nil {
+		if err := s.prepare(d, rev, plan); err != nil {
+			if errors.Is(err, errExpired) {
+				reject(w, 409, err.Error())
+				return
+			}
 			reject(w, 422, "cannot sign rollout")
 			return
-		}
-		if len(rev.Rollout) == 0 {
-			d.Progress = nil
 		}
 		d.Active = &rev
 		d.Candidate = nil

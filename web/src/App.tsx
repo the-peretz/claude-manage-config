@@ -1,3 +1,4 @@
+import { ScheduleSummary, nextOpening, type Schedule } from "./ScheduleEditor";
 import { Recipients, type FrozenStage } from "./Membership";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -39,7 +40,7 @@ type Revision = {
   target: string;
   rendered: string;
   status: string;
-  rollout?: { stages: FrozenStage[] };
+  rollout?: { stages: FrozenStage[]; schedule?: Schedule };
 };
 export type Preview = {
   revision: Revision;
@@ -60,7 +61,12 @@ type State = {
   currentUser?: string;
   history?: Revision[];
   packageIds?: string[];
+  schedulerCheckedAt?: string;
+  serverTime?: string;
   progress?: {
+    schedule?: Schedule;
+    lastEvaluatedAt?: string;
+    pendingIndex?: number;
     blockedDevice?: string;
     index: number;
     status: string;
@@ -175,6 +181,7 @@ function DraftPreview({
       {!signingConfigured && stages.length > 0 && (
         <p role="alert">Configure signing before approving this rollout.</p>
       )}
+      <ScheduleSummary schedule={revision.rollout?.schedule} />
       <Recipients stages={stages} devices={inventory} />
       <RevisionDiff active={active} revision={revision} pending />
     </section>
@@ -343,6 +350,22 @@ function App() {
   };
   const current = candidate || active;
   const pending = candidate && candidate.id !== active?.id;
+  const progress = state.progress;
+  const terminal =
+    !!progress &&
+    ["expired", "cancelled", "rolled back", "complete"].includes(
+      progress.status,
+    );
+  const replaceId =
+    progress && !terminal && (progress.schedule || candidate?.rollout?.schedule)
+      ? active?.id
+      : undefined;
+  const moreStages = !!progress && progress.index + 1 < progress.stages.length;
+  const now = state.serverTime ? Date.parse(state.serverTime) : Date.now();
+  const outside =
+    !!progress?.schedule &&
+    moreStages &&
+    nextOpening(progress.schedule, now) > now;
   const stageDevices =
     state.progress?.stages[state.progress.index]?.devices || [];
   const assigned = state.devices.filter((d) =>
@@ -564,7 +587,13 @@ function App() {
               <div className="grid">
                 <section className="panel code">
                   <div className="row">
-                    <h2>{pending ? "Policy changes" : "Active release"}</h2>
+                    <h2>
+                      {pending
+                        ? "Policy changes"
+                        : progress && progress.index < 0
+                          ? "Approved release"
+                          : "Active release"}
+                    </h2>
                     <span className="chip">{current.target}</span>
                   </div>
                   <RevisionDiff
@@ -578,7 +607,19 @@ function App() {
                   </details>
                   {current.rollout != null && (
                     <details open>
-                      <summary>Rollout</summary>
+                      <summary>
+                        Rollout ·{" "}
+                        {current.rollout.stages.reduce(
+                          (total, s) => total + s.devices.length,
+                          0,
+                        )}{" "}
+                        recipients
+                      </summary>
+                      <ScheduleSummary
+                        schedule={current.rollout.schedule}
+                        at={state.serverTime}
+                        terminal={!pending && terminal}
+                      />
                       <Recipients
                         activeId={pending ? undefined : current.id}
                         stages={current.rollout.stages}
@@ -600,7 +641,17 @@ function App() {
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
+                        if (
+                          replaceId &&
+                          !window.confirm(
+                            "Replace the in-progress rollout " +
+                              replaceId +
+                              "? Future assignments from it will stop.",
+                          )
+                        )
+                          return;
                         change("approve", {
+                          replaceActiveId: replaceId,
                           id: current.id,
                           ...(mode === "git" ? { pr: Number(pr) } : {}),
                         });
@@ -639,10 +690,55 @@ function App() {
           {tab === "Releases" && active && state.progress && (
             <section className="panel history">
               <h2>
-                Stage {state.progress.index + 1} of{" "}
-                {state.progress.stages.length} · {state.progress.status}
+                {state.progress.index < 0
+                  ? state.progress.status === "scheduled"
+                    ? "Approved, waiting for assignment"
+                    : "No stage assigned"
+                  : "Stage " +
+                    (state.progress.index + 1) +
+                    " of " +
+                    state.progress.stages.length}{" "}
+                · {state.progress.status}
               </h2>
               <code>{active.id}</code>
+              {progress?.schedule && (
+                <>
+                  <ScheduleSummary
+                    schedule={progress.schedule}
+                    at={state.serverTime}
+                    terminal={terminal || !moreStages}
+                  />
+                  {progress.pendingIndex != null && !terminal && (
+                    <p>Waiting to assign stage {progress.pendingIndex + 1}</p>
+                  )}
+                  <p>
+                    Last scheduler check on this server ·{" "}
+                    {state.schedulerCheckedAt ?? "Awaiting check"}
+                    <br />
+                    Last committed decision ·{" "}
+                    {progress.lastEvaluatedAt ?? "Unknown"}
+                    <br />
+                    Server snapshot · {state.serverTime}. The server checks
+                    every 15 seconds. Refresh before advancing.
+                  </p>
+                  {!terminal && moreStages && roles.includes("approver") && (
+                    <button
+                      className="quiet"
+                      disabled={busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Cancel future assignments? Existing assignments and recovery monitoring remain in effect.",
+                          )
+                        )
+                          change("schedule/cancel", { id: active.id });
+                      }}
+                    >
+                      Cancel schedule
+                    </button>
+                  )}
+                </>
+              )}
               {state.progress.blockedDevice && (
                 <p role="alert">
                   Device {state.progress.blockedDevice} is unavailable. Submit a
@@ -665,7 +761,7 @@ function App() {
               {roles.includes("approver") &&
                 state.progress.status === "awaiting approval" && (
                   <button
-                    disabled={busy}
+                    disabled={busy || outside}
                     onClick={() => change("advance", { id: active.id })}
                   >
                     Advance rollout

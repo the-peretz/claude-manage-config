@@ -51,3 +51,17 @@ For each preview or submitted rollout stage, provide either `devices` or a selec
 ```json
 {"stages":[{"selector":{"kind":"department","name":"finance"},"windowSeconds":300,"minSuccess":100,"maxFailure":0}]}
 ```
+
+## Scheduled assignments
+
+In source builds the optional rollout field `schedule` accepts `notBefore`, `windows`, or both. Use RFC3339 timestamps with an explicit offset, to whole seconds. Ordered one-time windows include the opening instant and exclude the closing instant. Use 1–32 disjoint windows of at least one minute each. Choose future dates appropriate to your deployment. The server normalizes timestamps to UTC during preview and submission.
+
+```json
+{"stages":[{"devices":["pilot-01"],"windowSeconds":300,"minSuccess":100,"maxFailure":0}],"schedule":{"notBefore":"2030-01-05T08:00:00Z","windows":[{"start":"2030-01-05T08:00:00Z","end":"2030-01-05T09:00:00Z"}]}}
+```
+
+In state, `serverTime` is the snapshot time. A progress index of -1 means no stage has been assigned. Later stages may have a zero-based `pendingIndex`. When either a nonterminal rollout or its replacement is scheduled, send `replaceActiveId` with the reviewed active release ID to `POST /api/approve`. The candidate ID and workspace version remain required.
+
+Approvers can send `{"version":9,"id":"ACTIVE_REVISION_ID"}` to `POST /api/schedule/cancel` to stop future scheduled assignments. See [timing and recovery](rollouts.md#schedule-new-assignments).
+
+For scheduled rollouts, `progress.lastEvaluatedAt` records the last committed decision. The optional `schedulerCheckedAt` shows the latest periodic check on the responding replica for the current release and review version. It resets on restart. Idle checks do not write to the database.

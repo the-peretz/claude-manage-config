@@ -32,7 +32,7 @@ func TestHeartbeatAndReviewVersions(t *testing.T) {
 	_, token := d.Tokens.Issue("reviewer", []string{"approver"}, time.Now().Add(time.Hour))
 	device, _ := d.enroll("a", "linux")
 	d.Progress = &Progress{Plan: Plan{Stages: []Stage{{Devices: []string{"a"}, Window: 300, Minimum: 100}}}, Index: -1}
-	d.advance(&current, time.Now())
+	s.evaluate(d, false)
 	// Load a snapshot from before SQL generations diverged from review versions.
 	data, err := json.Marshal(d)
 	if err != nil {

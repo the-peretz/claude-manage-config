@@ -27,11 +27,14 @@ type Stage struct {
 	Rollback  int       `json:"rollbackAt,omitempty"`
 }
 type Plan struct {
-	Stages   []Stage `json:"stages"`
-	Recovery string  `json:"recovery,omitempty"`
+	Schedule *Schedule `json:"schedule,omitempty"`
+	Stages   []Stage   `json:"stages"`
+	Recovery string    `json:"recovery,omitempty"`
 }
 type Progress struct {
-	BlockedDevice string `json:"blockedDevice,omitempty"`
+	LastEvaluatedAt time.Time `json:"lastEvaluatedAt,omitzero"`
+	PendingIndex    *int      `json:"pendingIndex,omitempty"`
+	BlockedDevice   string    `json:"blockedDevice,omitempty"`
 	Plan
 	Index   int       `json:"index"`
 	Started time.Time `json:"started"`
@@ -141,49 +144,67 @@ func (s *Server) sign(d *Document, r Revision) error {
 	d.Packages[r.ID] = pkg
 	return nil
 }
-func (s *Server) prepare(d *Document, r Revision) error {
-	plan, e := d.plan(r)
-	if e != nil {
-		return e
+
+var errExpired = errors.New("schedule expired, submit a new draft")
+
+func (s *Server) prepare(d *Document, r Revision, plan Plan) error {
+	if gate(plan.Schedule, s.now()) == "expired" {
+		return errExpired
 	}
 	if len(plan.Stages) > 0 || s.SigningKey != nil {
-		if e = s.sign(d, r); e != nil {
-			return e
+		if err := s.sign(d, r); err != nil {
+			return err
 		}
 	}
-	if len(plan.Stages) == 0 {
-		return nil
+	d.Progress = nil
+	if len(plan.Stages) > 0 {
+		d.Progress = &Progress{Plan: plan, Index: -1}
+		s.evaluateRollout(d, &r, false)
+		if d.Progress.Status == "expired" {
+			return errExpired
+		}
 	}
-	d.Progress = &Progress{Plan: plan, Index: -1}
-	d.advance(&r, time.Now())
 	return nil
 }
-func (d *Document) advance(r *Revision, now time.Time) {
-	id := r.ID
+
+func (d *Document) advance(r *Revision, now time.Time, blocked string) bool {
 	p := d.Progress
-	if p.Index+1 == len(p.Stages) {
+	if !p.hasNext() {
 		p.Status = "complete"
-		d.Record("system", "completed", id)
-		return
+		d.Record("system", "completed", r.ID)
+		return true
 	}
-	if p.BlockedDevice != "" {
-		return
+	next := p.Index + 1
+	stage := p.Stages[next]
+	switch gate(p.Schedule, now) {
+	case "expired":
+		return d.expire(r.ID)
+	case "scheduled":
+		if p.Status == "scheduled" {
+			return false
+		}
+		p.Status = "scheduled"
+		p.PendingIndex = &next
+		d.Record("system", "scheduled", r.ID)
+		return true
 	}
-	if bad := d.ineligible(r.Target, p.Stages[p.Index+1].Devices); bad != "" {
+	p.PendingIndex = nil
+	if blocked != "" {
 		p.Status = "paused"
-		p.BlockedDevice = bad
-		d.Record("system", "paused", id)
-		return
+		p.BlockedDevice = blocked
+		d.Record("system", "paused", r.ID)
+		return true
 	}
-	p.Index++
+	p.Index = next
 	p.Started = now
 	p.Status = "observing"
-	for _, name := range p.Stages[p.Index].Devices {
+	for _, name := range stage.Devices {
 		dev := d.Fleet[name]
-		dev.Assigned = id
+		dev.Assigned = r.ID
 		dev.Status = "unknown"
 	}
-	d.Record("system", "stage assigned", id)
+	d.Record("system", "stage assigned", r.ID)
+	return true
 }
 func (s *Server) recoverRelease(d *Document) bool {
 	p := d.Progress
@@ -213,19 +234,57 @@ func (s *Server) recoverRelease(d *Document) bool {
 	d.History = append(d.History, r)
 	d.Candidate = nil
 	p.Status = "rolled back"
+	p.PendingIndex = nil
 	d.Record("system", "automatic recovery", r.ID)
 	return true
 }
-func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
+func (s *Server) evaluate(d *Document, manual bool) bool {
+	return s.evaluateRollout(d, d.Active, manual)
+}
+
+// Approval evaluates the newly signed revision before it becomes Active.
+func (s *Server) evaluateRollout(d *Document, r *Revision, manual bool) bool {
 	p := d.Progress
-	if p == nil || p.Index < 0 || p.Status == "complete" || p.Status == "rolled back" {
+	if p == nil || p.Status == "complete" || p.Status == "rolled back" {
 		return false
 	}
+	var blocked string
+	if !p.terminal() && p.BlockedDevice == "" && p.hasNext() {
+		blocked = d.ineligible(r.Target, p.Stages[p.Index+1].Devices)
+	}
+	now := s.now()
+	if manual && (p.terminal() || p.Index < 0 || p.hasNext() && gate(p.Schedule, now) != "open") {
+		return false
+	}
+	var ok, bad int
+	if p.Index >= 0 {
+		var validThrough time.Time
+		ok, bad, validThrough = d.stageReports(now)
+		// A large report scan can span an assignment boundary. Recheck the
+		// clock after both scans and defer if the counts could have changed.
+		decision := s.now()
+		if decision.Before(now) || (!validThrough.IsZero() && decision.After(validThrough)) {
+			return false
+		}
+		if manual && p.hasNext() && gate(p.Schedule, decision) != "open" {
+			return false
+		}
+		now = decision
+	}
+	if !s.evaluateStage(d, r, now, blocked, manual, ok, bad) {
+		return false
+	}
+	p.LastEvaluatedAt = now
+	return true
+}
+
+func (d *Document) stageReports(now time.Time) (ok, bad int, validThrough time.Time) {
+	p := d.Progress
 	st := p.Stages[p.Index]
-	ok, bad := 0, 0
+
 	for _, id := range st.Devices {
 		dev := d.Fleet[id]
-		if dev == nil || dev.Target != d.Active.Target || dev.Revoked || dev.Observed != d.Active.ID || dev.At.Before(p.Started) || now.Sub(dev.At) > 15*time.Minute {
+		if dev == nil || dev.Target != d.Active.Target || dev.Revoked || dev.Assigned != d.Active.ID || (dev.Status != "drift" && dev.Observed != d.Active.ID) || dev.At.Before(p.Started) || now.Sub(dev.At) > 15*time.Minute {
 			continue
 		}
 		switch dev.Status {
@@ -233,13 +292,44 @@ func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
 			ok++
 		case "failed", "restore_failed", "drift":
 			bad++
+		default:
+			continue
+		}
+		until := dev.At.Add(15 * time.Minute)
+		if validThrough.IsZero() || until.Before(validThrough) {
+			validThrough = until
 		}
 	}
+	return ok, bad, validThrough
+}
+
+func (s *Server) evaluateStage(d *Document, r *Revision, now time.Time, blocked string, manual bool, ok, bad int) bool {
+	p := d.Progress
+	if p.Index < 0 {
+		if p.terminal() {
+			return false
+		}
+		if p.BlockedDevice != "" {
+			if gate(p.Schedule, now) == "expired" {
+				return d.expire(d.Active.ID)
+			}
+			return false
+		}
+		return d.advance(r, now, blocked)
+	}
+	st := p.Stages[p.Index]
 	n := len(st.Devices)
 	if st.Rollback > 0 && bad*100 >= st.Rollback*n && s.recoverRelease(d) {
 		return true
 	}
-	// Keep monitoring the last assigned stage for recovery while expansion is blocked.
+	// Even cancellation, expiry and revoked recipients leave assigned devices
+	// exposed. Only stop expansion after checking for authorized recovery.
+	if p.terminal() {
+		return false
+	}
+	if p.hasNext() && gate(p.Schedule, now) == "expired" {
+		return d.expire(d.Active.ID)
+	}
 	if p.BlockedDevice != "" {
 		return false
 	}
@@ -251,15 +341,15 @@ func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
 		return false
 	case ok*100 < st.Minimum*n:
 		status = "paused"
-	case manual || st.Automatic && p.Status == "observing":
-		d.advance(d.Active, now)
-		return true
+	case manual || st.Automatic && (p.Status == "observing" || p.Status == "scheduled"):
+		return d.advance(r, now, blocked)
 	default:
 		status = "awaiting approval"
 	}
 	if status == p.Status {
 		return false
 	}
+	p.PendingIndex = nil
 	p.Status = status
 	d.Record("system", status, d.Active.ID)
 	return true
@@ -275,10 +365,16 @@ func (s *Server) RunRollouts(ctx context.Context) {
 			return
 		case <-ticker.C:
 			d, e := s.Load(ctx)
-			if e == nil && s.evaluate(d, time.Now(), false) {
-				// A conflicting write is retried from a fresh snapshot on the next tick.
-				_ = s.Save(ctx, d)
+			if e != nil || d.Active == nil || d.Progress == nil {
+				continue
 			}
+			if s.evaluate(d, false) {
+				// A conflicting write is retried from a fresh snapshot on the next tick.
+				if s.Save(ctx, d) != nil {
+					continue
+				}
+			}
+			s.lastCheck.Store(&schedulerCheck{d.Active.ID, d.Version, s.now()})
 		}
 	}
 }
@@ -379,14 +475,14 @@ func (s *Server) recordReport(ctx context.Context, credential string, report dev
 		}
 		observed = report.Observed
 	}
-	now := time.Now()
+	now := s.now()
 	if dev.Status != report.Status || dev.Observed != observed {
 		d.Record("device/"+dev.ID, report.Status, observed)
 	}
 	dev.At = now
 	dev.Status = report.Status
 	dev.Observed = observed
-	rolloutChanged := s.evaluate(d, now, false)
+	rolloutChanged := s.evaluate(d, false)
 	err = s.save(ctx, d, rolloutChanged)
 	if errors.Is(err, storage.ErrConflict) {
 		return 409, "workspace changed"

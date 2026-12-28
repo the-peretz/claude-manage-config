@@ -77,7 +77,7 @@ func (d *Document) notifications(owner bool) notificationFeed {
 	for i := len(d.Audit) - 1; i >= 0 && len(feed.Events) < limit; i-- {
 		e := d.Audit[i]
 		switch e.Action {
-		case "stage assigned", "paused", "awaiting approval", "completed",
+		case "scheduled", "schedule cancelled", "schedule expired", "stage assigned", "paused", "awaiting approval", "completed",
 			"automatic recovery", "drift", "failed", "restore_failed":
 			if !owner {
 				e = e.redacted()

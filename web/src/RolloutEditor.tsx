@@ -1,4 +1,9 @@
 import {
+  ScheduleEditor,
+  editableSchedule,
+  type Schedule,
+} from "./ScheduleEditor";
+import {
   matches,
   selectors,
   type Selector,
@@ -28,7 +33,7 @@ type Stage = {
   automatic?: boolean;
   rollbackAt?: number;
 };
-type Plan = { stages: Stage[]; recovery?: string };
+type Plan = { schedule?: Schedule; stages: Stage[]; recovery?: string };
 
 const defaults: Stage = {
   devices: [],
@@ -62,7 +67,10 @@ function readPlan(value: string): Plan | null {
   try {
     const plan = parseRolloutJSON(value) as Plan;
     if (
-      Object.keys(plan).some((key) => !["stages", "recovery"].includes(key)) ||
+      Object.keys(plan).some(
+        (key) => !["stages", "recovery", "schedule"].includes(key),
+      ) ||
+      (plan.schedule !== undefined && !editableSchedule(plan.schedule)) ||
       (plan.recovery !== undefined && typeof plan.recovery !== "string")
     )
       return null;
@@ -141,11 +149,19 @@ export default function RolloutEditor({
     )
     .sort();
 
-  function save(next: Stage[], revision = recovery) {
+  function save(
+    next: Stage[],
+    revision = recovery,
+    schedule: Schedule | null = plan?.schedule ?? null,
+  ) {
     onChange(
       next.length
         ? JSON.stringify(
-            { stages: next, recovery: revision || undefined },
+            {
+              stages: next,
+              recovery: revision || undefined,
+              schedule: schedule ?? undefined,
+            },
             null,
             2,
           )
@@ -461,6 +477,12 @@ export default function RolloutEditor({
           >
             <Plus /> Add stage
           </button>
+          {stages.length > 0 && (
+            <ScheduleEditor
+              schedule={plan.schedule}
+              onChange={(s) => save(stages, recovery, s ?? null)}
+            />
+          )}
         </>
       )}
       <label>
