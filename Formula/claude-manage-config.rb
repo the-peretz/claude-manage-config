@@ -1,28 +1,28 @@
 class ClaudeManageConfig < Formula
   desc "Review and distribute Claude Code policies"
   homepage "https://github.com/the-peretz/claude-manage-config"
-  version "0.1.0-beta.1"
+  version "0.1.0-beta.2"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-darwin-arm64.zip"
-      sha256 "6d7da05d8beb26067b3a35c670cda2096c2e3d4f23be83ef37d3d28d98307f49"
+      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-darwin-arm64.zip"
+      sha256 "43243a9c69fa627020fbefbc1cb242fc815460cde6e7e5dec7bda3c93c27bda1"
     end
     on_intel do
-      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-darwin-amd64.zip"
-      sha256 "f33280ddf4d1b4fcfbce2816d917cdc66657ff585e11b5e1d53505169374525e"
+      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-darwin-amd64.zip"
+      sha256 "ee9d2ce25db74019250ad1339a060be223dfce83d3e1d545d7803fb589faf971"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-linux-arm64.zip"
-      sha256 "518284ce54e0cce6c85ab29caa7763403d20ef2fea9ae5d8f207a0b69f5bd283"
+      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-linux-arm64.zip"
+      sha256 "cdfeeb6f0206d092718df8eca8ddc2b638f6e82532e68f8cc4c57c6c2246126d"
     end
     on_intel do
-      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-linux-amd64.zip"
-      sha256 "6060ca3c07b21f34cca601fcce50a2afa6760f511f9557301f61f02d98dd2c30"
+      url "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-linux-amd64.zip"
+      sha256 "ff53b5a8b26bea392e26f06f59610783bc949ffef5b5ba7e836e7355e150eb2c"
     end
   end
 

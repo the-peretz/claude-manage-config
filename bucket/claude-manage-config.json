@@ -1,16 +1,16 @@
 {
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "description": "Review and distribute Claude Code policies",
   "homepage": "https://github.com/the-peretz/claude-manage-config",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-windows-amd64.zip",
-      "hash": "6a25f7305a748635ac3cff1ab24b64f3dd930199aef28da721a89b69863011fd"
+      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-windows-amd64.zip",
+      "hash": "5bffda39e372d5fa7c278df4c9b13b8db51b4b58950e856c1b7c58a69933447b"
     },
     "arm64": {
-      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/cmc-windows-arm64.zip",
-      "hash": "84fad703ce87084d96432dbd76747b7187b19957ff46af74d3d326bb2b558e3e"
+      "url": "https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.2/cmc-windows-arm64.zip",
+      "hash": "16281120f1c3ade4f8a077d618c85aac12f9f34301f1b7baee8f16548cbb3fc2"
     }
   },
   "bin": [
