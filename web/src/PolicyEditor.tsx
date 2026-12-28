@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { isMap, isScalar, isSeq, parseDocument, type Document } from "yaml";
+import { isMap, type Document } from "yaml";
+import { parsePolicy, platforms, strings } from "./policyFiles";
 import "./editor.css";
 
-const platforms = ["linux", "macos", "windows"];
 const permissions = ["allow", "ask", "deny"] as const;
 const templates = [
   {
@@ -47,34 +47,13 @@ agents:
   },
 ];
 
-function strings(doc: Document, ...path: string[]): string[] {
-  const list = doc.getIn(path);
-  if (list === undefined) return [];
-  const message = `Expected a list of strings in ${path.join(".")}.`;
-  if (!isSeq(list)) throw Error(message);
-  return list.items.map((item) => {
-    if (!isScalar(item) || typeof item.value !== "string") throw Error(message);
-    return item.value;
-  });
-}
-
 function readPolicy(yaml: string) {
   try {
-    const doc = parseDocument(yaml);
-    const error = doc.errors[0] ?? doc.warnings[0];
-    if (error) throw error;
-    if (!isMap(doc.contents) || doc.get("apiVersion") !== "v1")
-      throw Error("Expected a v1 policy.");
+    const { doc, targets } = parsePolicy(yaml);
     const name = doc.get("name");
     if (typeof name !== "string") throw Error("Expected a policy name.");
     if (!isMap(doc.get("permissions")))
       throw Error("Expected a permissions map.");
-    const targets = strings(doc, "targets");
-    if (
-      targets.some((t) => !platforms.includes(t)) ||
-      new Set(targets).size !== targets.length
-    )
-      throw Error("Use linux, macos or windows only once each in targets.");
     const groups = permissions.map((kind) => ({
       kind,
       rules: strings(doc, "permissions", kind),

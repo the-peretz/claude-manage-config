@@ -25,3 +25,15 @@ Selecting a template displays its description. **Apply template** asks for confi
 | Code review       | Add a review agent and ask before edits and Bash commands.                                                   |
 
 Review the YAML and configure any rollout before submitting. Applying a template does not submit the draft.
+
+## Transfer policy source
+
+In a source build, editors and admins can choose **Import YAML** under **New draft**. Select one nonempty UTF-8 `.yaml` or `.yml` file containing a single v1 document without aliases or duplicate keys. Both the file and the JSON preview request must fit within 1 MiB. Escaping quotes and line breaks can make the request larger than the file.
+
+Review the imported source, especially hooks, plugins and managed agents. The dashboard keeps the current target if supported. Otherwise choose a listed platform. **Preview import** sends the whole file to this workspace server for validation and comparison with the active release. Import never runs hooks. If the workspace changes, refresh, select the file again and preview it against the latest release.
+
+**Cancel import** leaves local edits and rollout untouched. **Replace draft and clear rollout** copies the source and selected target into the local draft. Set up any rollout again before submitting for normal review and approval.
+
+**Export draft YAML** downloads the current source as `policy-draft.yaml`, even with unfinished edits. Under **Release history**, **Export approved YAML** includes the target and the first 12 revision ID characters in the filename. Both downloads contain only source YAML. They exclude rollout data, service credentials stored separately, release history and signatures. Inspect user-authored YAML for sensitive values before sharing. All authenticated roles already receive policy source, so hiding download controls cannot prevent copying.
+
+Use a signed package for installation. Exported YAML carries no approval or installation authority.

@@ -26,6 +26,7 @@ test(
           "name: demo\napiVersion: v1\ntargets: [linux]\npermissions: {ask: [Bash]}\nagents: [{name: review, description: Check, prompt: Review changes}]",
         );
       await page.getByRole("button", { name: "Refresh workspace" }).click();
+      await page.getByRole("button", { name: "Releases", exact: true }).click();
       await page.getByText("Resume draft", { exact: true }).click();
       assert.match(
         await page.getByLabel("Policy YAML").inputValue(),

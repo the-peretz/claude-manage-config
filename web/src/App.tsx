@@ -18,6 +18,8 @@ import {
 import "./style.css";
 import RolloutEditor, { parseRolloutJSON } from "./RolloutEditor";
 import PolicyEditor from "./PolicyEditor";
+import PolicyTransfer from "./PolicyTransfer";
+import { exportPolicy } from "./policyFiles";
 import Integrations, { type Options } from "./Integrations";
 import { Fleet, Telemetry } from "./Fleet";
 import {
@@ -38,7 +40,7 @@ type Revision = {
   status: string;
   rollout?: { stages: { devices: string[] }[] };
 };
-type Preview = {
+export type Preview = {
   revision: Revision;
   signingConfigured: boolean;
 };
@@ -319,6 +321,7 @@ function App() {
       </main>
     );
   const { active, candidate, roles, mode } = state;
+  const canEdit = roles.includes("editor") || roles.includes("admin");
   const shared = {
     devices: state.devices,
     audit: state.audit || [],
@@ -410,8 +413,7 @@ function App() {
               >
                 <RefreshCw />
               </button>
-              {(roles.includes("editor") || roles.includes("admin")) &&
-                tab === "Releases" && (
+              {canEdit && tab === "Releases" && (
                   <button
                     onClick={() => {
                       if (!editing) {
@@ -434,6 +436,26 @@ function App() {
             </div>
           </div>
           {alert}
+          {tab === "New draft" && canEdit && (
+            <PolicyTransfer
+              key={`${state.version}-${target}`}
+              yaml={yaml}
+              currentTarget={target}
+              version={state.version}
+              busy={busy}
+              request={request}
+              renderPreview={(result) => (
+                <DraftPreview active={active} preview={result} />
+              )}
+              replace={(text, platform) => {
+                setYaml(text);
+                setTarget(platform);
+                setRollout("");
+                setPreview(undefined);
+                setError("");
+              }}
+            />
+          )}
           {tab === "New draft" && (
             <form
               className="panel"
@@ -635,7 +657,15 @@ function App() {
                           Download signed package
                         </button>
                       )}
-                    {(roles.includes("editor") || roles.includes("admin")) && (
+                    {canEdit && r.status === "approved" && (
+                      <>
+                        <p>Policy YAML can contain sensitive values.</p>
+                        <button className="quiet" onClick={() => exportPolicy(r.yaml, r)}>
+                          Export approved YAML
+                        </button>
+                      </>
+                    )}
+                    {canEdit && (
                       <button
                         disabled={editing || busy}
                         onClick={() => {

@@ -57,6 +57,7 @@ For a native build, install Python 3, Node.js 22.12+ with npm, and Go. Run `pyth
 | --- | --- |
 | Install the CLI, dashboard and device agent | [Installation](docs/installation.md) |
 | Start from a template or edit permissions and YAML side by side | [Policy editor](docs/editor.md) |
+| Preview imported YAML or export draft and approved policy source | [Policy transfer](docs/editor.md#transfer-policy-source) |
 | Review device status across the fleet | [Fleet](docs/fleet.md) |
 | Manage user roles and disable or restore access on main | [Workspace access](docs/server.md#manage-workspace-access) |
 | Search audit events and track deployment notifications on main | [Activity and alerts](docs/server.md#audit-and-notifications) |

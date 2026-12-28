@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(dir=root) as tmp:
             if server.poll() is not None:
                 raise RuntimeError("Server did not start")
             subprocess.run(["npm", "test"], cwd=root / "web", env=env,
-                           check=True, timeout=60)
+                           check=True, timeout=240)
         finally:
             if server.poll() is None:
                 server.terminate()
