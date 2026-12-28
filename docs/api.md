@@ -6,6 +6,9 @@ Run the web app on the same origin as the Go API. Use HTTPS outside loopback. Cl
 | --- | --- |
 | POST /api/login | Send username and password. Receive token. |
 | GET /api/state | Return the workspace state visible to the caller. |
+| GET /api/notifications | Return recent deployment events for the authenticated workspace. |
+| POST /api/accounts | Owners create an account with version, username, password and roles. |
+| POST /api/accounts/roles | Owners replace another account’s roles with version, username and roles. |
 | POST /api/preview | Editors and admins send the draft body. Receive `revision` and `signingConfigured` without saving. Available in source builds after beta.1. |
 | GET /api/package?id=REVISION | Admins receive the signed package as raw JSON. Preserve its exact bytes. |
 | POST /api/drafts | Send version, yaml, target and optional rollout. |
@@ -22,3 +25,15 @@ Owners receive `integrations` in the workspace state. The `git`, `metrics` and `
 The state contains `workspace`, numeric `version`, `mode`, `roles` (lowercase strings), `candidate`, `active`, `devices` and `audit`. The two revision objects may be absent. Each contains `id`, `yaml`, `target`, `rendered` (formatted JSON text) and `status`. Devices and audit are arrays. Edits and approvals use the last observed workspace version. Reload after a conflict and inspect the new revision before resubmitting.
 
 Credentials stay in memory in the dashboard. The CLI reads its bearer token from `CMC_TOKEN` and origin from `CMC_URL`. Do not put tokens in command history.
+
+## Account changes and deployment events
+
+These additions are available in source builds after beta.1. Owners receive `currentUser` and a sorted `accounts` list in workspace state. Each entry contains only `username` and `roles`. To grant review access, send the following body to `POST /api/accounts/roles` using the current workspace version and an existing username.
+
+```json
+{"version":7,"username":"reviewer","roles":["viewer","approver"]}
+```
+
+The array replaces all previous roles. Send `"roles":[]` to disable the account. Missing or null roles are rejected. A successful change revokes existing sessions for that account. See [workspace access](server.md#manage-workspace-access) for the role list.
+
+`GET /api/notifications` returns `total`, the length of the full audit log, and `events`, up to 50 matching records in newest-first order. Each event has `sequence` (its one-based position in the audit log), `at`, `action`, `actor` and `id`. Sequence numbers can have gaps. The feed includes assignments, pauses, stages awaiting approval, completion, automatic recovery, drift, installation failures and restoration failures. It follows the audit log’s redaction rules. Reading it does not update the workspace or the review version.

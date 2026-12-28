@@ -1,0 +1,81 @@
+.accounts {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.accounts form {
+  margin: 12px 0 20px;
+}
+.account-fields,
+.audit-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.audit-filters label,
+.account-fields label {
+  min-width: 0;
+  margin: 0;
+}
+.accounts fieldset {
+  margin: 14px 0;
+  min-width: 0;
+  border: 1px solid #d8e0e6;
+  border-radius: 8px;
+}
+.accounts fieldset label {
+  display: inline-flex;
+  align-items: center;
+  margin: 4px 14px 4px 0;
+  gap: 6px;
+}
+.accounts input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: #08715c;
+}
+.accounts .actions {
+  flex-wrap: wrap;
+}
+.accounts details,
+.deployment-event {
+  border-top: 1px solid #e6edf2;
+}
+.audit-pages {
+  justify-content: end;
+  margin-top: 16px;
+}
+header {
+  position: relative;
+}
+.notifications {
+  margin-left: auto;
+}
+.notifications + button,
+.notifications button {
+  margin-left: 0;
+}
+.notifications .chip {
+  color: #066452;
+  padding: 2px 8px;
+  margin-right: 6px;
+}
+.notification-feed {
+  position: absolute;
+  top: 100%;
+  right: 5%;
+  width: min(460px, 90%);
+  max-height: 65dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: #142b3b;
+  z-index: 5;
+  box-shadow: 0 12px 36px #142b3b26;
+}
+.deployment-event {
+  padding: 12px 0;
+}
+.deployment-event p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}

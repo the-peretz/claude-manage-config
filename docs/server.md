@@ -20,6 +20,7 @@ See [Connected workflow](api.md) for login, review and settings. Send a JSON bod
 | Request | Access | JSON fields |
 | --- | --- | --- |
 | POST /api/accounts | Owner | version, username, password, roles (array of owner, admin, editor, approver or viewer) |
+| POST /api/accounts/roles | Owner | version, username, roles (full replacement, empty array disables login) |
 | POST /api/tokens | Owner | version, roles (same list excluding owner) |
 | POST /api/revoke | Owner or the credential itself | version, id |
 | POST /api/logout | Current credential | Empty object |
@@ -30,8 +31,34 @@ Authenticated clients can use `GET /api/version` to retrieve only the current nu
 
 Administrative writes, login, logout and stage transitions advance the workspace version. Routine device reports use a separate storage generation, so an unchanged rollout does not invalidate a human review. Requests containing duplicate JSON fields are rejected. The server stores the validated rollout with explicit defaults before computing its revision ID. A conflicting write returns HTTP 409. Reload state and review the changes before submitting again. Mutations return the updated state except login, service credential creation and logout. Credentials and policy contents never appear in audit events.
 
+## Manage workspace access
+
+In source builds after beta.1, owners can open **Settings** to create accounts and manage roles. Use a unique password of up to 72 UTF-8 bytes. Set up [SSO mappings](sso.md) separately if needed. Permissions are additive and each role must be explicitly assigned.
+
+| Role | Access |
+| --- | --- |
+| Viewer | Read workspace policies, release history, device inventory and redacted audit activity. All enabled accounts have this visibility. |
+| Editor | Preview and submit drafts. |
+| Approver | Approve a candidate and advance a staged rollout. |
+| Admin | Preview and submit drafts, manage devices and download signed packages. |
+| Owner | Manage accounts, service credentials, integrations and approval settings. View audit identities. |
+
+Use a matching dashboard and server build on every instance. The beta.1 server predates account disabling. Do not rely on it to enforce disabled accounts if you downgrade.
+
+An owner cannot edit their own roles. Have a second owner handle those changes. Keep a local owner account available for recovery. For separation of duties, give editors and approvers different accounts.
+
+Changing roles signs the affected user out. Disabling an account removes its roles and blocks local and SSO sign-in. The account, password hash and historical records remain. To restore access, assign the intended roles again. Review existing SSO mappings before restoring an account. Service tokens and device credentials have separate lifecycles and must be revoked separately.
+
 ## Approval and storage
 
 The default mode is dashboard. Submitting a new draft replaces the pending candidate. Changing approval mode clears it. Both actions preserve approved history. The revision ID binds the workspace, base version, release number, renderer version, source, target, rendered output, rollout and approval mode. Git mode requires a positive pull request number and a configured verifier that confirms the exact candidate was reviewed and merged. Without that adapter, the server rejects Git approvals.
 
 The database stores a versioned document per workspace. The API exposes the current candidate, active release, approved history, audit records and devices through `GET /api/state`. The server compares the database version at commit time, including after upstream verification. For storage integration tests set `CMC_TEST_POSTGRES` to a disposable PostgreSQL URL and run `GOMAXPROCS=2 go test -p 1 -timeout 90s -v ./internal/storage`. The test writes synthetic rows.
+
+## Audit and notifications
+
+Source builds after beta.1 include search and filters in **Audit**. Start with an action such as `paused` or `automatic recovery`, then narrow the date range. Owners can search by actor or paste a revision ID. Other roles can search only the values visible to them. Use **Refresh workspace** to load recent audit events.
+
+The dashboard bell shows up to 50 deployment events. It checks for updates on sign-in, when opened, on return to a visible tab and every minute while visible. New assignments, approval requests between stages, pauses, completions, automatic recovery, drift and installation or restoration failures appear here. Older records remain in **Audit**.
+
+Read state lasts only for the current dashboard session. Existing events start as read. The feed never refreshes a draft or release decision on your behalf. Refresh the workspace before acting on an alert. The bell is an in-app view, with no email or third-party delivery.

@@ -20,6 +20,13 @@ import RolloutEditor, { parseRolloutJSON } from "./RolloutEditor";
 import PolicyEditor from "./PolicyEditor";
 import Integrations, { type Options } from "./Integrations";
 import { Fleet, Telemetry } from "./Fleet";
+import {
+  Accounts,
+  Audit,
+  Notifications,
+  type Account,
+  type AuditEvent,
+} from "./Operations";
 
 type Revision = {
   assets?: Record<string, string>;
@@ -45,7 +52,9 @@ type State = {
   active?: Revision;
   candidate?: Revision;
   devices: Entry[];
-  audit: Entry[];
+  audit: AuditEvent[];
+  accounts?: Account[];
+  currentUser?: string;
   history?: Revision[];
   packageIds?: string[];
   progress?: { index: number; status: string; stages: { devices: string[] }[] };
@@ -75,36 +84,6 @@ async function api(path: string, token: string, body?: unknown) {
   return result;
 }
 
-function Records({ rows }: { rows: Entry[] }) {
-  if (!rows?.length) return <p>No records yet.</p>;
-  const keys = Array.from(new Set(rows.flatMap(Object.keys)));
-  return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            {keys.map((k) => (
-              <th key={k}>{k}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {keys.map((k) => (
-                <td key={k}>
-                  {typeof r[k] === "object"
-                    ? JSON.stringify(r[k])
-                    : String(r[k] ?? "—")}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 function files(r?: Revision): Record<string, string> {
   return r ? { "managed-settings.json": r.rendered, ...r.assets } : {};
 }
@@ -379,6 +358,7 @@ function App() {
       <header>
         {brand}
         <span>{state.workspace}</span>
+        <Notifications token={token} initialRead={state.audit?.length ?? 0} />
         <button
           onClick={() => {
             void api("logout", token, {}).catch(() =>
@@ -675,11 +655,19 @@ function App() {
           )}
           {tab === "Devices" && <Fleet {...shared} />}
           {tab === "Telemetry" && <Telemetry {...shared} />}
-          {tab === "Audit" && (
-            <section className="panel">
-              <Records rows={state.audit} />
-            </section>
-          )}
+          {tab === "Audit" && <Audit events={shared.audit} />}
+          {tab === "Settings" &&
+            roles.includes("owner") &&
+            state.accounts &&
+            state.currentUser && (
+              <Accounts
+                key={state.version}
+                accounts={state.accounts}
+                currentUser={state.currentUser}
+                busy={busy}
+                change={change}
+              />
+            )}
           {tab === "Settings" && (
             <section className="panel">
               <h2>Approval path</h2>
