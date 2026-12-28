@@ -4,15 +4,15 @@
 
 Review Claude Code policy changes before distributing them to macOS, Windows and Linux. Preview a YAML policy offline, or run a self-hosted dashboard with approvals, signed packages and staged delivery.
 
-**[v0.1.0-beta.1 downloads and release notes](docs/beta.md)**. Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
+**[v0.1.0-beta.2 downloads and release notes](docs/beta.md)**. Test on disposable machines before deployment. See [verification results](docs/verification.md) and the [capability matrix](docs/capabilities.md) for the boundaries of current support. This independent project is licensed under [Apache 2.0](LICENSE).
 
 [![15-second demo showing a policy rule, approval review and a device reporting drift in a sample workspace](.github/assets/demo.gif)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4)
 
 [Download the 15-second demo (1080p MP4)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4) · [View a release review screenshot](docs/release-review.png) · [Operator guides](https://the-peretz.github.io/claude-manage-config/)
 
-**Available on main since beta.1** — [Preview a draft](docs/editor.md#preview-before-submitting) against the active release, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history. Build the dashboard and server together from source to use these features. The beta.1 downloads predate them.
+**New in beta.2** — [Preview a draft](docs/editor.md#preview-before-submitting) against the active release, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history.
 
-Source builds also support [policy import and export](docs/editor.md), [department and group targeting](docs/rollouts.md#target-a-department-or-group), [scheduled assignments](docs/rollouts.md#schedule-new-assignments), [Slack, Teams and webhooks](docs/integrations.md#deployment-notifications) and [fleet compliance PDFs](docs/compliance.md). Back up the database and keys and [review the upgrade instructions](docs/rollouts.md#upgrade-and-rollback) before starting the updated server. Startup migrates the database.
+Beta.2 also supports [policy import and export](docs/editor.md), [department and group targeting](docs/rollouts.md#target-a-department-or-group), [scheduled assignments](docs/rollouts.md#schedule-new-assignments), [Slack, Teams and webhooks](docs/integrations.md#deployment-notifications) and [fleet compliance PDFs](docs/compliance.md). Back up the database and keys and [review the upgrade instructions](docs/rollouts.md#upgrade-and-rollback) before starting the updated server. Startup migrates the database.
 
 ## Get the source
 
@@ -61,8 +61,8 @@ For a native build, install Python 3, Node.js 22.12+ with npm, and Go. Run `pyth
 | Start from a template or edit permissions and YAML side by side | [Policy editor](docs/editor.md) |
 | Preview imported YAML or export draft and approved policy source | [Policy transfer](docs/editor.md#transfer-policy-source) |
 | Review device status across the fleet | [Fleet](docs/fleet.md) |
-| Manage user roles and disable or restore access on main | [Workspace access](docs/server.md#manage-workspace-access) |
-| Search audit events and track deployment notifications on main | [Activity and alerts](docs/server.md#audit-and-notifications) |
+| Manage user roles and disable or restore access | [Workspace access](docs/server.md#manage-workspace-access) |
+| Search audit events and track deployment notifications | [Activity and alerts](docs/server.md#audit-and-notifications) |
 | Configure local accounts, SQLite or PostgreSQL | [Server](docs/server.md) |
 | Submit changes from the CLI or API | [Connected workflow](docs/api.md) |
 | Review supported hooks, guard exceptions, plugins and Claude agents | [Capabilities](docs/capabilities.md) |

@@ -9,7 +9,7 @@ Run the web app on the same origin as the Go API. Use HTTPS outside loopback. Cl
 | GET /api/notifications | Return recent deployment events for the authenticated workspace. |
 | POST /api/accounts | Owners create an account with version, username, password and roles. |
 | POST /api/accounts/roles | Owners replace another account’s roles with version, username and roles. |
-| POST /api/preview | Editors and admins send the draft body. Receive `revision` and `signingConfigured` without saving. Available in source builds after beta.1. |
+| POST /api/preview | Editors and admins send the draft body. Receive `revision` and `signingConfigured` without saving. Available in beta.2. |
 | GET /api/package?id=REVISION | Admins receive the signed package as raw JSON. Preserve its exact bytes. |
 | POST /api/drafts | Send version, yaml, target and optional rollout. |
 | POST /api/approve | Send version, id and optional pull request number pr. |
@@ -18,7 +18,7 @@ Run the web app on the same origin as the Go API. Use HTTPS outside loopback. Cl
 
 Preview validates the selected target, YAML, rollout stages and recovery choice against the current workspace version. The response contains the proposed revision, including its rendered settings and optional assets. Its ID does not reserve a revision or create an approvable candidate. Submit separately to `/api/drafts`. After HTTP 409, reload state and compare again. A configured signing key indicates server configuration only. Preview does not attempt signing or delivery.
 
-On source builds after beta.1, admins can use `packageIds` in the state response to identify downloadable revisions. Treat an absent list as empty.
+On beta.2, admins can use `packageIds` in the state response to identify downloadable revisions. Treat an absent list as empty.
 
 Owners receive `integrations` in the workspace state. The `git`, `metrics` and `providers` arrays list available choices. The `selected` object contains the current values. An empty profile name disables that service. See [integration settings](integrations.md).
 
@@ -28,7 +28,7 @@ Credentials stay in memory in the dashboard. The CLI reads its bearer token from
 
 ## Account changes and deployment events
 
-These additions are available in source builds after beta.1. Owners receive `currentUser` and a sorted `accounts` list in workspace state. Each entry contains only `username` and `roles`. To grant review access, send the following body to `POST /api/accounts/roles` using the current workspace version and an existing username.
+These additions are available in beta.2. Owners receive `currentUser` and a sorted `accounts` list in workspace state. Each entry contains only `username` and `roles`. To grant review access, send the following body to `POST /api/accounts/roles` using the current workspace version and an existing username.
 
 ```json
 {"version":7,"username":"reviewer","roles":["viewer","approver"]}
@@ -40,7 +40,7 @@ The array replaces all previous roles. Send `"roles":[]` to disable the account.
 
 ## Device membership and targeting
 
-On main, admins can POST to `/api/devices/membership` with the current version and 1–500 distinct enrolled devices. Unknown, revoked or repeated IDs reject the whole request. Omit a field to preserve it. Use an empty department string or empty group list to clear it. Names use 1–48 lowercase ASCII letters, digits and hyphens, starting with a letter or digit. Supply up to 32 distinct groups.
+In beta.2, admins can POST to `/api/devices/membership` with the current version and 1–500 distinct enrolled devices. Unknown, revoked or repeated IDs reject the whole request. Omit a field to preserve it. Use an empty department string or empty group list to clear it. Names use 1–48 lowercase ASCII letters, digits and hyphens, starting with a letter or digit. Supply up to 32 distinct groups.
 
 ```json
 {"version":12,"devices":["fin-01","fin-02"],"department":"finance","groups":["pilot","laptops"]}
@@ -54,7 +54,7 @@ For each preview or submitted rollout stage, provide either `devices` or a selec
 
 ## Scheduled assignments
 
-In source builds the optional rollout field `schedule` accepts `notBefore`, `windows`, or both. Use RFC3339 timestamps with an explicit offset, to whole seconds. Ordered one-time windows include the opening instant and exclude the closing instant. Use 1–32 disjoint windows of at least one minute each. Choose future dates appropriate to your deployment. The server normalizes timestamps to UTC during preview and submission.
+In beta.2 the optional rollout field `schedule` accepts `notBefore`, `windows`, or both. Use RFC3339 timestamps with an explicit offset, to whole seconds. Ordered one-time windows include the opening instant and exclude the closing instant. Use 1–32 disjoint windows of at least one minute each. Choose future dates appropriate to your deployment. The server normalizes timestamps to UTC during preview and submission.
 
 ```json
 {"stages":[{"devices":["pilot-01"],"windowSeconds":300,"minSuccess":100,"maxFailure":0}],"schedule":{"notBefore":"2030-01-05T08:00:00Z","windows":[{"start":"2030-01-05T08:00:00Z","end":"2030-01-05T09:00:00Z"}]}}

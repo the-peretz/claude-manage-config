@@ -33,7 +33,7 @@ Administrative writes, login, logout and stage transitions advance the workspace
 
 ## Manage workspace access
 
-In source builds after beta.1, owners can open **Settings** to create accounts and manage roles. Use a unique password of up to 72 UTF-8 bytes. Set up [SSO mappings](sso.md) separately if needed. Permissions are additive and each role must be explicitly assigned.
+In beta.2, owners can open **Settings** to create accounts and manage roles. Use a unique password of up to 72 UTF-8 bytes. Set up [SSO mappings](sso.md) separately if needed. Permissions are additive and each role must be explicitly assigned.
 
 | Role | Access |
 | --- | --- |
@@ -57,8 +57,8 @@ The database stores a versioned document per workspace. The API exposes the curr
 
 ## Audit and notifications
 
-Source builds after beta.1 include search and filters in **Audit**. Start with an action such as `paused` or `automatic recovery`, then narrow the date range. Owners can search by actor or paste a revision ID. Other roles can search only the values visible to them. Use **Refresh workspace** to load recent audit events.
+Beta.2 includes search and filters in **Audit**. Start with an action such as `paused` or `automatic recovery`, then narrow the date range. Owners can search by actor or paste a revision ID. Other roles can search only the values visible to them. Use **Refresh workspace** to load recent audit events.
 
 The dashboard bell shows up to 50 deployment events. It checks for updates on sign-in, when opened, on return to a visible tab and every minute while visible. Scheduling, cancellation, expiry, new assignments, approval requests between stages, pauses, completions, automatic recovery, drift and installation or restoration failures appear here. Older records remain in **Audit**.
 
-Read state lasts only for the current dashboard session. Existing events start as read. The feed never refreshes a draft or release decision on your behalf. Refresh the workspace before acting on an alert. Owners can separately [route future events to Slack, Teams and webhooks](integrations.md#deployment-notifications). The routes start disabled. Back up the database before starting this source build. Migration 2 adds the delivery queue and profile bindings. Older servers reject the upgraded schema.
+Read state lasts only for the current dashboard session. Existing events start as read. The feed never refreshes a draft or release decision on your behalf. Refresh the workspace before acting on an alert. Owners can separately [route future events to Slack, Teams and webhooks](integrations.md#deployment-notifications). The routes start disabled. Back up the database before starting beta.2. Migration 2 adds the delivery queue and profile bindings. Older servers reject the upgraded schema.

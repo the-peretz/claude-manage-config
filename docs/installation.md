@@ -2,6 +2,8 @@
 
 Run the installer from a trusted source checkout as your normal user. It supports macOS, Linux and Windows on x86-64 and ARM64. Use Python 3.12 or newer. Source builds also need Go 1.27.5 or a compatible patched toolchain, Node.js 22.12+ and npm. The build downloads dependencies and replaces the checkout's generated binaries, dashboard and npm dependencies.
 
+**Before upgrading to beta.2**, stop all replicas and back up the database and signing keys. Startup migrates the schema. Read the [upgrade and rollback notes](beta.md#before-upgrading).
+
 ## Install from source
 
 From the repository root on macOS or Linux run
@@ -28,13 +30,13 @@ python3 scripts/install.py --archive dist/cmc-linux-amd64.zip
 
 Windows users can run `py -3 scripts/install.py --archive dist/cmc-windows-amd64.zip`. Apple silicon uses `cmc-darwin-arm64.zip`. Use the architecture of your Python process.
 
-To download the [v0.1.0-beta.1 prerelease](beta.md) and its checksum, run this command from a trusted source checkout. The installer script is separate from the release ZIP.
+To download the [v0.1.0-beta.2 prerelease](beta.md) and its checksum, run this command from a trusted source checkout. The installer script is separate from the release ZIP.
 
 ```sh
-python3 scripts/install.py --release v0.1.0-beta.1
+python3 scripts/install.py --release v0.1.0-beta.2
 ```
 
-On Windows run `py -3 scripts/install.py --release v0.1.0-beta.1`.
+On Windows run `py -3 scripts/install.py --release v0.1.0-beta.2`.
 
 Both modes verify the ZIP SHA-256, target and manifest file hashes before installation. A checksum obtained alongside a package protects against corruption. For independent verification pass `--sha256` with a trusted 64-digit hexadecimal ZIP digest in place of the sidecar. Only binaries, dashboard files and license notices are installed from a ZIP.
 

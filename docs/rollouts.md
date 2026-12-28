@@ -6,7 +6,7 @@ An approval without a rollout creates a record for review and, when a signing ke
 
 ## Download a signed release
 
-On a source build after beta.1, sign in as an admin, open **Releases** and expand a revision under **Release history**. **Download signed package** appears when the server has a signed package for that revision. Keep the bytes unchanged. You can rename the file to `release.json` to follow the [offline installation guide](agent.md). Downloading a package does not advance the rollout.
+In beta.2, sign in as an admin, open **Releases** and expand a revision under **Release history**. **Download signed package** appears when the server has a signed package for that revision. Keep the bytes unchanged. You can rename the file to `release.json` to follow the [offline installation guide](agent.md). Downloading a package does not advance the rollout.
 
 ## Enroll devices
 
@@ -14,7 +14,7 @@ An admin sends `POST /api/enroll` with the current version from `GET /api/versio
 
 ## Define stages
 
-In source builds after beta.1, open **New draft** and choose a target. Leave **Rollout** empty for review without delivery. To plan a pilot followed by a wider release, follow these steps.
+In beta.2, open **New draft** and choose a target. Leave **Rollout** empty for review without delivery. To plan a pilot followed by a wider release, follow these steps.
 
 1. Choose **Add stage** and select one enrolled pilot device. Search by ID if the list is long. Only non-revoked devices on the selected platform are eligible.
 2. Keep the pilot at 300 seconds, 100% minimum success and 0% maximum failure. Leave automatic advancement off to require manual review after the window.
@@ -47,7 +47,7 @@ An admin can revoke a device credential with `POST /api/revoke-device` and the c
 
 ## Target a department or group
 
-On main, admins can select devices in **Devices**, check **Replace department** or **Replace groups**, and confirm the bulk edit. Only checked fields change. A device can belong to one department and multiple groups. Filters clear the selection. The directory comes from memberships. Removing the last member removes that choice.
+In beta.2, admins can select devices in **Devices**, check **Replace department** or **Replace groups**, and confirm the bulk edit. Only checked fields change. A device can belong to one department and multiple groups. Filters clear the selection. The directory comes from memberships. Removing the last member removes that choice.
 
 For example, select two Linux machines, set the department to `finance`, then create a Linux policy. Choose **Add stage** and select **department · finance** as the source. Review the matched IDs and any excluded devices. A device can only appear once per plan. Review earlier assignments carefully. The new release replaces the whole policy for each recipient.
 
@@ -57,7 +57,7 @@ Copying a release starts with its frozen IDs as individual choices. Choose **Res
 
 ## Schedule new assignments
 
-On main, add stages, then choose **Set earliest start** for a single future start or **Add maintenance window** for an ordered list of UTC intervals. The editor also shows local time. Preview the schedule and the eligible devices. A start without windows permits assignment any time after that instant. With both configured, both conditions must pass.
+In beta.2, add stages, then choose **Set earliest start** for a single future start or **Add maintenance window** for an ordered list of UTC intervals. The editor also shows local time. Preview the schedule and the eligible devices. A start without windows permits assignment any time after that instant. With both configured, both conditions must pass.
 
 **Windows limit assignment time.** Offline devices may install an earlier assignment after a window closes. Manual offline packages are independent. Preauthorized emergency recovery may run outside the windows. The observation period is separate from the maintenance window.
 

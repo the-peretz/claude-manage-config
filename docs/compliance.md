@@ -1,6 +1,6 @@
 # Fleet compliance
 
-In a current source build, sign in with the **admin** role and open **Reports**. Workspace readers can still see device inventory through state. Report queries and the download control require admin access.
+In beta.2, sign in with the **admin** role and open **Reports**. Workspace readers can still see device inventory through state. Report queries and the download control require admin access.
 
 Choose a platform, current department, current group or reviewed release cohort. Filters intersect. **Refresh report** captures fresh data. The server supplies the UTC timestamp and review version. Routine device reports may change the evidence without changing the review version.
 

@@ -44,7 +44,7 @@ Supply the token through the specified server environment variable. Profile name
 
 ## Deployment notifications
 
-Available from main. Back up the database and matching keys before upgrading. Stop older replicas and deploy matching server and dashboard versions together. Migration 2 adds delivery storage even when routes are off. Before rollback, disable routes, allow in-flight requests to finish, stop the workers and follow the [rollout rollback procedure](rollouts.md#upgrade-and-rollback). Restoring old queues may repeat external messages.
+Available in beta.2. Back up the database and matching keys before upgrading. Stop older replicas and deploy matching server and dashboard versions together. Migration 2 adds delivery storage even when routes are off. Before rollback, disable routes, allow in-flight requests to finish, stop the workers and follow the [rollout rollback procedure](rollouts.md#upgrade-and-rollback). Restoring old queues may repeat external messages.
 
 Restrict outbound traffic to approved receiver hosts with an egress policy. Deny access to metadata endpoints, private services and other destinations. Use direct HTTPS and keep the entire URL secret, including any path or query credentials. Exclude these values from logs, tracing and support bundles.
 

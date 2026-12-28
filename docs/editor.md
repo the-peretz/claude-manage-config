@@ -8,7 +8,7 @@ If visual editing pauses, correct the source in **Policy YAML**. The server chec
 
 ## Preview before submitting
 
-Available in source builds after beta.1. Choose **Preview changes** in **New draft** to compare the rendered settings and managed agent files with the active release. The comparison includes removed files. With no active release, every file is new. If the active release targets another platform, review that difference as well.
+Available in beta.2. Choose **Preview changes** in **New draft** to compare the rendered settings and managed agent files with the active release. The comparison includes removed files. With no active release, every file is new. If the active release targets another platform, review that difference as well.
 
 The server validates the policy and [rollout](rollouts.md#define-stages) using the same rules as submission. Check how many devices would receive the release and whether signing is configured. A server needs a signing key to approve device delivery. Preview sends the draft to the server without saving a revision, replacing the pending review, signing files or assigning devices.
 
@@ -28,7 +28,7 @@ Review the YAML and configure any rollout before submitting. Applying a template
 
 ## Transfer policy source
 
-In a source build, editors and admins can choose **Import YAML** under **New draft**. Select one nonempty UTF-8 `.yaml` or `.yml` file containing a single v1 document without aliases or duplicate keys. Both the file and the JSON preview request must fit within 1 MiB. Escaping quotes and line breaks can make the request larger than the file.
+In beta.2, editors and admins can choose **Import YAML** under **New draft**. Select one nonempty UTF-8 `.yaml` or `.yml` file containing a single v1 document without aliases or duplicate keys. Both the file and the JSON preview request must fit within 1 MiB. Escaping quotes and line breaks can make the request larger than the file.
 
 Review the imported source, especially hooks, plugins and managed agents. The dashboard keeps the current target if supported. Otherwise choose a listed platform. **Preview import** sends the whole file to this workspace server for validation and comparison with the active release. Import never runs hooks. If the workspace changes, refresh, select the file again and preview it against the latest release.
 

@@ -1,10 +1,22 @@
-# Claude Manage Config v0.1.0-beta.1
+# Claude Manage Config v0.1.0-beta.2
 
 Use this prerelease on disposable machines with sample policies. You can preview YAML locally, review changes in a self-hosted dashboard and evaluate signed policy delivery. An independent security audit is still outstanding.
 
+## Before upgrading
+
+**Stop all server replicas and back up the database and matching keys before starting beta.2.** Startup applies schema migration 2, even with notifications disabled. Beta.1 cannot read the upgraded database. Deploy the dashboard and server together. Before downgrading, cancel or drain scheduled work, disable notification routes and reconcile device sequences. Restore a compatible backup and keys together. Replaying a queue can repeat messages.
+
+## Changes since beta.1
+
+- Import and export YAML, preview policy changes and download signed packages from release history.
+- Manage workspace accounts and roles, search the audit trail and follow deployment events in the dashboard.
+- Target departments and groups with reviewed device lists. Schedule assignments using UTC maintenance windows. Offline devices can install later.
+- Route events to Slack, Teams Workflows and webhooks. Delivery starts disabled and requires operator-provisioned destinations.
+- Review current assignment evidence and download sensitive, unsigned PDF reports as an administrator.
+
 ## Download and verify
 
-Choose a ZIP and its matching `.zip.sha256` file from the [release assets](https://github.com/the-peretz/claude-manage-config/releases/tag/v0.1.0-beta.1).
+Choose a ZIP and its matching `.zip.sha256` file from the [release assets](https://github.com/the-peretz/claude-manage-config/releases/tag/v0.1.0-beta.2).
 
 | Platform | x86-64 | ARM64 |
 | --- | --- | --- |
@@ -40,7 +52,7 @@ Extract the verified ZIP into an empty folder. From that folder run
 ./bin/cmc render examples/managed.yaml --target linux
 ```
 
-Use `.\bin\cmc.exe` on Windows. These commands leave machine settings unchanged. See the [installation guide](https://github.com/the-peretz/claude-manage-config/blob/v0.1.0-beta.1/docs/installation.md) for Homebrew, Scoop, the Python installer and dashboard setup.
+Use `.\bin\cmc.exe` on Windows. These commands leave machine settings unchanged. See the [installation guide](https://github.com/the-peretz/claude-manage-config/blob/v0.1.0-beta.2/docs/installation.md) for Homebrew, Scoop, the Python installer and dashboard setup.
 
 ## Limitations and signing
 
