@@ -3,6 +3,8 @@ package control
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -61,12 +63,47 @@ func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
+func decodePlan(raw json.RawMessage) (Plan, error) {
+	var plan Plan
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&plan) != nil || dec.Decode(new(any)) != io.EOF || len(plan.Stages) == 0 {
+		return plan, errors.New("invalid rollout, provide a nonempty list of stages with known fields")
+	}
+	return plan, nil
+}
+
 func (d *Document) freezeRollout(r *Revision) error {
 	if len(r.Rollout) == 0 {
 		return nil
 	}
-	plan, err := d.plan(*r)
+	plan, err := decodePlan(r.Rollout)
 	if err != nil {
+		return err
+	}
+	// Preserve key presence here, including explicit nulls that typed decoding drops.
+	var input struct {
+		Stages []struct{ Devices, Selector json.RawMessage }
+	}
+	if err := json.Unmarshal(r.Rollout, &input); err != nil {
+		return err
+	}
+	for i, src := range input.Stages {
+		st := &plan.Stages[i]
+		if (src.Devices == nil) == (src.Selector == nil) || st.Devices == nil && st.Selector == nil {
+			return fmt.Errorf("stage %d requires exactly one of devices or selector", i+1)
+		}
+		if sel := st.Selector; sel != nil {
+			if !sel.valid() {
+				return fmt.Errorf("stage %d requires a department or group selector with a lowercase slug", i+1)
+			}
+			st.Devices = d.resolveSelector(r.Target, *sel)
+			if len(st.Devices) == 0 {
+				return fmt.Errorf("stage %d %s %q has no eligible %s devices", i+1, sel.Kind, sel.Name, r.Target)
+			}
+		}
+	}
+	if err := d.validatePlan(r.Target, plan); err != nil {
 		return err
 	}
 	r.Rollout, err = json.Marshal(plan)

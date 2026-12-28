@@ -44,3 +44,13 @@ To preauthorize rollback, add `"recovery":"PRIOR_REVISION_ID"` to the rollout ob
 For a manual rollback, open Release history and select **Use as recovery draft**. Review the rendered result, specify the affected devices again and approve through the current workflow. Re-rendering may produce different results after software upgrades.
 
 An admin can revoke a device credential with `POST /api/revoke-device` and the current `version` and device `id`. The device remains in history. Re-enroll under a new ID and include it in a new plan.
+
+## Target a department or group
+
+On main, admins can select devices in **Devices**, check **Replace department** or **Replace groups**, and confirm the bulk edit. Only checked fields change. A device can belong to one department and multiple groups. Filters clear the selection. The directory comes from memberships. Removing the last member removes that choice.
+
+For example, select two Linux machines, set the department to `finance`, then create a Linux policy. Choose **Add stage** and select **department · finance** as the source. Review the matched IDs and any excluded devices. A device can only appear once per plan. Review earlier assignments carefully. The new release replaces the whole policy for each recipient.
+
+**Preview changes** resolves eligible devices on the server. Submission freezes the IDs for approval. Changing membership later does not retarget that draft. A missing or revoked recipient blocks approval or pauses the entire upcoming stage before assignment. Submit a new reviewed plan to resolve it.
+
+Copying a release starts with its frozen IDs as individual choices. Choose **Resolve current members** to opt into a fresh membership list and inspect additions and removals. New devices never inherit a policy just by joining. Finish the Finance rollout before approving a separate Engineering policy. Policies never merge automatically, and devices outside the next release retain their last assignment.

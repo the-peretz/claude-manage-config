@@ -37,3 +37,17 @@ These additions are available in source builds after beta.1. Owners receive `cur
 The array replaces all previous roles. Send `"roles":[]` to disable the account. Missing or null roles are rejected. A successful change revokes existing sessions for that account. See [workspace access](server.md#manage-workspace-access) for the role list.
 
 `GET /api/notifications` returns `total`, the length of the full audit log, and `events`, up to 50 matching records in newest-first order. Each event has `sequence` (its one-based position in the audit log), `at`, `action`, `actor` and `id`. Sequence numbers can have gaps. The feed includes assignments, pauses, stages awaiting approval, completion, automatic recovery, drift, installation failures and restoration failures. It follows the audit log’s redaction rules. Reading it does not update the workspace or the review version.
+
+## Device membership and targeting
+
+On main, admins can POST to `/api/devices/membership` with the current version and 1–500 distinct enrolled devices. Unknown, revoked or repeated IDs reject the whole request. Omit a field to preserve it. Use an empty department string or empty group list to clear it. Names use 1–48 lowercase ASCII letters, digits and hyphens, starting with a letter or digit. Supply up to 32 distinct groups.
+
+```json
+{"version":12,"devices":["fin-01","fin-02"],"department":"finance","groups":["pilot","laptops"]}
+```
+
+For each preview or submitted rollout stage, provide either `devices` or a selector with kind `department` or `group`. Stored plans include the selector and its resolved IDs. To resubmit, choose one source. See [targeting](rollouts.md#target-a-department-or-group).
+
+```json
+{"stages":[{"selector":{"kind":"department","name":"finance"},"windowSeconds":300,"minSuccess":100,"maxFailure":0}]}
+```

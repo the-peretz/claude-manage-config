@@ -168,3 +168,36 @@
     gap: 2px;
   }
 }
+.membership-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.membership-fields label {
+  min-width: 0;
+}
+.membership {
+  padding: 16px;
+  background: #f2f7f9;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+.membership p {
+  font-size: 14px;
+}
+.membership input[type="checkbox"] {
+  display: inline-block;
+  width: auto;
+  accent-color: #08715c;
+}
+.recipients {
+  overflow-wrap: anywhere;
+}
+.recipients .rollout-devices {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 10px;
+  background: #f2f7f9;
+  border-radius: 8px;
+}

@@ -1,3 +1,4 @@
+import { Recipients, type FrozenStage } from "./Membership";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { diffLines } from "diff";
@@ -38,7 +39,7 @@ type Revision = {
   target: string;
   rendered: string;
   status: string;
-  rollout?: { stages: { devices: string[] }[] };
+  rollout?: { stages: FrozenStage[] };
 };
 export type Preview = {
   revision: Revision;
@@ -59,7 +60,12 @@ type State = {
   currentUser?: string;
   history?: Revision[];
   packageIds?: string[];
-  progress?: { index: number; status: string; stages: { devices: string[] }[] };
+  progress?: {
+    blockedDevice?: string;
+    index: number;
+    status: string;
+    stages: { devices: string[] }[];
+  };
 };
 const nav = [
   ["Releases", GitPullRequest],
@@ -135,7 +141,9 @@ function RevisionDiff({
 function DraftPreview({
   active,
   preview,
+  inventory = [],
 }: {
+  inventory?: Entry[];
   active?: Revision;
   preview: Preview;
 }) {
@@ -167,6 +175,7 @@ function DraftPreview({
       {!signingConfigured && stages.length > 0 && (
         <p role="alert">Configure signing before approving this rollout.</p>
       )}
+      <Recipients stages={stages} devices={inventory} />
       <RevisionDiff active={active} revision={revision} pending />
     </section>
   );
@@ -200,6 +209,7 @@ function App() {
   const [yaml, setYaml] = useState(example);
   const [target, setTarget] = useState("linux");
   const [pr, setPr] = useState("");
+  const [frozen, setFrozen] = useState<FrozenStage[]>();
   const [rollout, setRollout] = useState("");
   const [preview, setPreview] = useState<Preview>();
   const previewGeneration = React.useRef(0);
@@ -371,6 +381,7 @@ function App() {
             );
             setToken("");
             setEditing(false);
+            setFrozen(undefined);
             setState(undefined);
             setYaml(example);
             setPr("");
@@ -414,25 +425,35 @@ function App() {
                 <RefreshCw />
               </button>
               {canEdit && tab === "Releases" && (
-                  <button
-                    onClick={() => {
-                      if (!editing) {
-                        setEditing(true);
-                        setYaml(current?.yaml || example);
-                        setTarget(current?.target || "linux");
-                        setRollout(
-                          current?.rollout
-                            ? JSON.stringify(current.rollout, null, 2)
-                            : "",
-                        );
-                      }
-                      setTab("New draft");
-                    }}
-                  >
-                    <Plus />
-                    {editing ? "Resume draft" : "New draft"}
-                  </button>
-                )}
+                <button
+                  onClick={() => {
+                    if (!editing) {
+                      setEditing(true);
+                      setYaml(current?.yaml || example);
+                      setTarget(current?.target || "linux");
+                      setFrozen(current?.rollout?.stages);
+                      setRollout(
+                        current?.rollout
+                          ? JSON.stringify(
+                              {
+                                ...current.rollout,
+                                stages: current.rollout.stages.map(
+                                  ({ selector, ...stage }) => stage,
+                                ),
+                              },
+                              null,
+                              2,
+                            )
+                          : "",
+                      );
+                    }
+                    setTab("New draft");
+                  }}
+                >
+                  <Plus />
+                  {editing ? "Resume draft" : "New draft"}
+                </button>
+              )}
             </div>
           </div>
           {alert}
@@ -451,6 +472,7 @@ function App() {
                 setYaml(text);
                 setTarget(platform);
                 setRollout("");
+                setFrozen(undefined);
                 setPreview(undefined);
                 setError("");
               }}
@@ -479,6 +501,7 @@ function App() {
                 void perform(async () => {
                   const next = await api("drafts", token, draftBody());
                   setEditing(false);
+                  setFrozen(undefined);
                   setState(next);
                   setTab("Releases");
                 });
@@ -489,6 +512,7 @@ function App() {
                 className="quiet"
                 onClick={() => {
                   setEditing(false);
+                  setFrozen(undefined);
                   setTab("Releases");
                 }}
               >
@@ -499,13 +523,18 @@ function App() {
                 setYaml={setYaml}
                 target={target}
                 setTarget={setTarget}
-                onTemplate={() => setRollout("")}
+                onTemplate={() => {
+                  setRollout("");
+                  setFrozen(undefined);
+                }}
               />
               <RolloutEditor
                 value={rollout}
                 onChange={setRollout}
                 target={target}
                 devices={state.devices}
+                frozen={frozen}
+                setFrozen={setFrozen}
                 history={state.history ?? []}
               />
               <div className="row">
@@ -521,7 +550,13 @@ function App() {
                   Submit draft <ArrowRight />
                 </button>
               </div>
-              {preview && <DraftPreview active={active} preview={preview} />}
+              {preview && (
+                <DraftPreview
+                  active={active}
+                  preview={preview}
+                  inventory={state.devices}
+                />
+              )}
             </form>
           )}
           {tab === "Releases" &&
@@ -544,6 +579,11 @@ function App() {
                   {current.rollout != null && (
                     <details open>
                       <summary>Rollout</summary>
+                      <Recipients
+                        activeId={pending ? undefined : current.id}
+                        stages={current.rollout.stages}
+                        devices={state.devices}
+                      />
                       <pre>{JSON.stringify(current.rollout, null, 2)}</pre>
                     </details>
                   )}
@@ -603,6 +643,12 @@ function App() {
                 {state.progress.stages.length} · {state.progress.status}
               </h2>
               <code>{active.id}</code>
+              {state.progress.blockedDevice && (
+                <p role="alert">
+                  Device {state.progress.blockedDevice} is unavailable. Submit a
+                  new rollout for review.
+                </p>
+              )}
               <p>
                 {assigned.length} targeted ·{" "}
                 {assigned.filter((d) => d.status === "verified").length}{" "}
@@ -660,7 +706,10 @@ function App() {
                     {canEdit && r.status === "approved" && (
                       <>
                         <p>Policy YAML can contain sensitive values.</p>
-                        <button className="quiet" onClick={() => exportPolicy(r.yaml, r)}>
+                        <button
+                          className="quiet"
+                          onClick={() => exportPolicy(r.yaml, r)}
+                        >
                           Export approved YAML
                         </button>
                       </>
@@ -673,6 +722,7 @@ function App() {
                           setYaml(r.yaml);
                           setTarget(r.target);
                           setRollout("");
+                          setFrozen(undefined);
                           setTab("New draft");
                         }}
                       >
@@ -683,7 +733,9 @@ function App() {
                 ))}
             </section>
           )}
-          {tab === "Devices" && <Fleet {...shared} />}
+          {tab === "Devices" && (
+            <Fleet {...shared} busy={busy} change={change} />
+          )}
           {tab === "Telemetry" && <Telemetry {...shared} />}
           {tab === "Audit" && <Audit events={shared.audit} />}
           {tab === "Settings" &&

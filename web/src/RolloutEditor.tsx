@@ -1,3 +1,9 @@
+import {
+  matches,
+  selectors,
+  type Selector,
+  type FrozenStage,
+} from "./Membership";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { parseDocument } from "yaml";
@@ -8,11 +14,14 @@ type Props = {
   onChange: (value: string) => void;
   target: string;
   devices: Record<string, unknown>[];
+  frozen?: FrozenStage[];
+  setFrozen: (stages?: FrozenStage[]) => void;
   history: { id: string; target: string }[];
 };
 
 type Stage = {
-  devices: string[];
+  devices?: string[];
+  selector?: Selector;
   windowSeconds: number;
   minSuccess: number;
   maxFailure?: number;
@@ -62,9 +71,17 @@ function readPlan(value: string): Plan | null {
     for (const stage of plan.stages) {
       if (
         Object.keys(stage).some(
-          (key) => ![...Object.keys(defaults), "rollbackAt"].includes(key),
+          (key) =>
+            ![...Object.keys(defaults), "selector", "rollbackAt"].includes(key),
         ) ||
-        !Array.isArray(stage.devices) ||
+        (stage.selector !== undefined
+          ? stage.devices !== undefined ||
+            !stage.selector ||
+            Object.keys(stage.selector).length !== 2 ||
+            !["department", "group"].includes(stage.selector.kind) ||
+            typeof stage.selector.name !== "string" ||
+            !/^[a-z0-9][a-z0-9-]{0,47}$/.test(stage.selector.name)
+          : !Array.isArray(stage.devices)) ||
         !Number.isSafeInteger(stage.windowSeconds) ||
         !Number.isSafeInteger(stage.minSuccess) ||
         (stage.maxFailure !== undefined &&
@@ -74,7 +91,7 @@ function readPlan(value: string): Plan | null {
         (stage.automatic !== undefined && typeof stage.automatic !== "boolean")
       )
         return null;
-      for (const id of stage.devices) {
+      for (const id of stage.devices ?? []) {
         if (typeof id !== "string" || used.has(id)) return null;
         used.add(id);
       }
@@ -91,6 +108,8 @@ export default function RolloutEditor({
   target,
   devices,
   history,
+  frozen,
+  setFrozen,
 }: Props) {
   const [query, setQuery] = useState("");
   const plan = readPlan(value);
@@ -102,7 +121,18 @@ export default function RolloutEditor({
       .filter((d) => d.target === target && !d.revoked)
       .map((d) => String(d.id)),
   );
-  const assigned = new Set(stages.flatMap((stage) => stage.devices));
+  const directory = selectors(devices.filter((d) => !d.revoked));
+  const recipients = stages.map((s) =>
+    s.selector
+      ? devices
+          .filter((d) => eligible.has(String(d.id)) && matches(d, s.selector!))
+          .map((d) => String(d.id))
+          .sort()
+      : (s.devices ?? []),
+  );
+  const counts = new Map<string, number>();
+  for (const id of recipients.flat()) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const assigned = new Set(counts.keys());
   const available = [...eligible]
     .filter(
       (id) =>
@@ -172,6 +202,18 @@ export default function RolloutEditor({
             </div>
           )}
           {stages.map((stage, index) => {
+            const ids = recipients[index];
+            const selected = stage.selector;
+            const old = frozen?.[index];
+            const excluded = selected
+              ? devices.filter(
+                  (d) => matches(d, selected) && !eligible.has(String(d.id)),
+                )
+              : [];
+            const overlap = ids.filter((id) => counts.get(id)! > 1);
+            const selectedKey = selected
+              ? selected.kind + ":" + selected.name
+              : "";
             function update(change: Partial<Stage>) {
               save(
                 stages.map((item, i) =>
@@ -182,52 +224,142 @@ export default function RolloutEditor({
             return (
               <fieldset key={index}>
                 <legend>Stage {index + 1}</legend>
-                <div className="rollout-devices">
-                  <strong>Devices ({stage.devices.length})</strong>
-                  {!stage.devices.length && (
-                    <p>Select at least one device for this stage.</p>
-                  )}
-                  {stage.devices.map((id) => (
-                    <label className="rollout-check" key={id}>
-                      <input
-                        type="checkbox"
-                        checked
-                        onChange={() =>
-                          update({
-                            devices: stage.devices.filter(
-                              (item) => item !== id,
-                            ),
-                          })
-                        }
-                      />
-                      {id}
-                      {!eligible.has(id) && (
-                        <span>
-                          Unavailable for {target} · uncheck to remove
-                        </span>
+                <label>
+                  Stage source · {target}
+                  <select
+                    value={selectedKey}
+                    onChange={(e) => {
+                      if (
+                        !selected &&
+                        ids.length &&
+                        !window.confirm(
+                          "Replace these individual device choices with a membership selection?",
+                        )
+                      )
+                        return;
+                      const [kind, name] = e.target.value.split(":");
+                      update(
+                        kind
+                          ? {
+                              devices: undefined,
+                              selector: {
+                                kind: kind as Selector["kind"],
+                                name,
+                              },
+                            }
+                          : { devices: ids, selector: undefined },
+                      );
+                    }}
+                  >
+                    <option value="">Individual devices</option>
+                    {selected &&
+                      !directory[selected.kind].includes(selected.name) && (
+                        <option disabled value={selectedKey}>
+                          {selected.name} (unavailable)
+                        </option>
                       )}
-                    </label>
-                  ))}
-                  {available.map((id) => (
-                    <label className="rollout-check" key={id}>
-                      <input
-                        type="checkbox"
-                        checked={false}
-                        onChange={() =>
-                          update({ devices: [...stage.devices, id] })
-                        }
-                      />
-                      {id}
-                    </label>
-                  ))}
-                  {!available.length && (
-                    <p>
-                      {eligible.size
-                        ? "No other devices match."
-                        : `No devices enrolled for ${target}.`}
-                    </p>
+                    {(["department", "group"] as const).map((kind) => (
+                      <optgroup label={kind} key={kind}>
+                        {directory[kind].map((n) => (
+                          <option key={n} value={kind + ":" + n}>
+                            {kind} · {n}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                {old?.selector &&
+                  !selected &&
+                  JSON.stringify(ids) === JSON.stringify(old.devices) && (
+                    <button
+                      className="quiet"
+                      type="button"
+                      onClick={() =>
+                        update({ devices: undefined, selector: old.selector })
+                      }
+                    >
+                      Resolve current members · {old.selector.name}
+                    </button>
                   )}
-                </div>
+                {!!overlap.length && (
+                  <p role="alert">
+                    Repeated across stages: {overlap.join(", ")}
+                  </p>
+                )}
+                {selected ? (
+                  <div className="rollout-devices">
+                    <strong>Matching devices ({ids.length})</strong>
+                    {ids.length ? (
+                      <p>{ids.join(", ")}</p>
+                    ) : (
+                      <p role="alert">
+                        No eligible devices. Choose another source.
+                      </p>
+                    )}
+                    {!!excluded.length && (
+                      <p>
+                        Excluded (revoked or another platform):{" "}
+                        {excluded.map((d) => String(d.id)).join(", ")}
+                      </p>
+                    )}
+                    {old && (
+                      <p>
+                        Added:{" "}
+                        {ids
+                          .filter((id) => !old.devices.includes(id))
+                          .join(", ") || "none"}{" "}
+                        · Removed:{" "}
+                        {old.devices
+                          .filter((id) => !ids.includes(id))
+                          .join(", ") || "none"}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rollout-devices">
+                    <strong>Devices ({ids.length})</strong>
+                    {!ids.length && (
+                      <p>Select at least one device for this stage.</p>
+                    )}
+                    {ids.map((id) => (
+                      <label className="rollout-check" key={id}>
+                        <input
+                          type="checkbox"
+                          checked
+                          onChange={() =>
+                            update({
+                              devices: ids.filter((item) => item !== id),
+                            })
+                          }
+                        />
+                        {id}
+                        {!eligible.has(id) && (
+                          <span>
+                            Unavailable for {target} · uncheck to remove
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                    {available.map((id) => (
+                      <label className="rollout-check" key={id}>
+                        <input
+                          type="checkbox"
+                          checked={false}
+                          onChange={() => update({ devices: [...ids, id] })}
+                        />
+                        {id}
+                      </label>
+                    ))}
+                    {!available.length && (
+                      <p>
+                        {eligible.size
+                          ? "No other devices match."
+                          : `No devices enrolled for ${target}.`}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="rollout-fields">
                   <label>
                     Window (seconds)
@@ -311,7 +443,10 @@ export default function RolloutEditor({
                   <button
                     type="button"
                     className="quiet"
-                    onClick={() => save(stages.filter((_, i) => i !== index))}
+                    onClick={() => {
+                      setFrozen(frozen?.filter((_, i) => i !== index));
+                      save(stages.filter((_, i) => i !== index));
+                    }}
                   >
                     Remove stage
                   </button>
@@ -333,7 +468,10 @@ export default function RolloutEditor({
         <textarea
           rows={value ? 6 : 3}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            setFrozen(undefined);
+            onChange(event.target.value);
+          }}
         />
       </label>
     </section>

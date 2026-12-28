@@ -314,6 +314,28 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, 404, "unknown API route")
 		return
 	}
+	if r.URL.Path == "/api/devices/membership" {
+		if !c.Has("admin") {
+			reject(w, 403, "permission denied")
+			return
+		}
+		var change membershipChange
+		if !decode(w, r, &change) {
+			return
+		}
+		if change.Version != d.Version {
+			reject(w, 409, "workspace changed, reload before submitting")
+			return
+		}
+		if err := d.changeMembership(c.Actor, change); err != nil {
+			reject(w, 400, err.Error())
+			return
+		}
+		if s.commit(w, r, d) {
+			view()
+		}
+		return
+	}
 	var in struct {
 		Integrations                               *Selection
 		Version                                    int64

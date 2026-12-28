@@ -1,7 +1,6 @@
 package control
 
 import (
-	"bytes"
 	"cmc/internal/deployment"
 	"cmc/internal/storage"
 	"context"
@@ -9,8 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"regexp"
@@ -19,31 +18,35 @@ import (
 )
 
 type Stage struct {
-	Devices   []string `json:"devices"`
-	Automatic bool     `json:"automatic"`
-	Window    int      `json:"windowSeconds"`
-	Minimum   int      `json:"minSuccess"`
-	Maximum   int      `json:"maxFailure"`
-	Rollback  int      `json:"rollbackAt,omitempty"`
+	Selector  *Selector `json:"selector,omitempty"`
+	Devices   []string  `json:"devices"`
+	Automatic bool      `json:"automatic"`
+	Window    int       `json:"windowSeconds"`
+	Minimum   int       `json:"minSuccess"`
+	Maximum   int       `json:"maxFailure"`
+	Rollback  int       `json:"rollbackAt,omitempty"`
 }
 type Plan struct {
 	Stages   []Stage `json:"stages"`
 	Recovery string  `json:"recovery,omitempty"`
 }
 type Progress struct {
+	BlockedDevice string `json:"blockedDevice,omitempty"`
 	Plan
 	Index   int       `json:"index"`
 	Started time.Time `json:"started"`
 	Status  string    `json:"status"`
 }
 type Device struct {
-	Revoked  bool      `json:"revoked"`
-	ID       string    `json:"id"`
-	Target   string    `json:"target"`
-	Assigned string    `json:"assigned"`
-	Observed string    `json:"observed"`
-	Status   string    `json:"status"`
-	At       time.Time `json:"at"`
+	Department string    `json:"department,omitempty"`
+	Groups     []string  `json:"groups,omitempty"`
+	Revoked    bool      `json:"revoked"`
+	ID         string    `json:"id"`
+	Target     string    `json:"target"`
+	Assigned   string    `json:"assigned"`
+	Observed   string    `json:"observed"`
+	Status     string    `json:"status"`
+	At         time.Time `json:"at"`
 }
 
 func (d *Document) revision(id string) *Revision {
@@ -55,36 +58,58 @@ func (d *Document) revision(id string) *Revision {
 	return nil
 }
 func (d *Document) plan(r Revision) (Plan, error) {
-	var plan Plan
 	if len(r.Rollout) == 0 {
-		return plan, nil
+		return Plan{}, nil
 	}
-	bad := errors.New("invalid rollout, check stages, device IDs, thresholds and recovery")
-	dec := json.NewDecoder(bytes.NewReader(r.Rollout))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&plan) != nil || len(plan.Stages) == 0 {
-		return plan, bad
+	plan, err := decodePlan(r.Rollout)
+	if err != nil {
+		return plan, err
 	}
+	return plan, d.validatePlan(r.Target, plan)
+}
+
+func (d *Document) ineligible(target string, ids []string) string {
+	for _, id := range ids {
+		dev := d.Fleet[id]
+		if dev == nil || dev.Revoked || dev.Target != target {
+			return id
+		}
+	}
+	return ""
+}
+
+func (d *Document) validatePlan(target string, plan Plan) error {
 	if plan.Recovery != "" {
 		prev := d.revision(plan.Recovery)
-		if prev == nil || prev.Target != r.Target {
-			return plan, bad
+		if prev == nil || prev.Target != target {
+			return errors.New("choose a recovery revision for this platform")
 		}
 	}
-	used := map[string]bool{}
-	for _, st := range plan.Stages {
-		if len(st.Devices) == 0 || st.Window < 1 || st.Window > 604800 || st.Minimum < 1 || st.Minimum > 100 || st.Maximum < 0 || st.Maximum > 100 || st.Rollback < 0 || st.Rollback > 100 || st.Rollback > 0 && plan.Recovery == "" {
-			return plan, bad
+	used := map[string]int{}
+	for i, st := range plan.Stages {
+		if st.Selector != nil && !st.Selector.valid() {
+			return fmt.Errorf("stage %d has an invalid selector", i+1)
+		}
+		if len(st.Devices) == 0 {
+			return fmt.Errorf("stage %d requires at least one device", i+1)
+		}
+		if st.Window < 1 || st.Window > 604800 || st.Minimum < 1 || st.Minimum > 100 || st.Maximum < 0 || st.Maximum > 100 || st.Rollback < 0 || st.Rollback > 100 || st.Rollback > 0 && plan.Recovery == "" {
+			return fmt.Errorf("stage %d has invalid window, thresholds or recovery", i+1)
 		}
 		for _, id := range st.Devices {
-			dev := d.Fleet[id]
-			if used[id] || dev == nil || dev.Revoked || dev.Target != r.Target {
-				return plan, bad
+			if !deviceName.MatchString(id) {
+				return fmt.Errorf("stage %d has invalid device ID %q", i+1, id)
 			}
-			used[id] = true
+			if prior := used[id]; prior != 0 {
+				return fmt.Errorf("stage %d repeats device %q from stage %d", i+1, id, prior)
+			}
+			used[id] = i + 1
+		}
+		if id := d.ineligible(target, st.Devices); id != "" {
+			return fmt.Errorf("stage %d device %q is missing, revoked or on another platform", i+1, id)
 		}
 	}
-	return plan, nil
+	return nil
 }
 func (r Revision) files() map[string][]byte {
 	files := map[string][]byte{"managed-settings.json": []byte(r.Rendered)}
@@ -130,14 +155,24 @@ func (s *Server) prepare(d *Document, r Revision) error {
 		return nil
 	}
 	d.Progress = &Progress{Plan: plan, Index: -1}
-	d.advance(r.ID, time.Now())
+	d.advance(&r, time.Now())
 	return nil
 }
-func (d *Document) advance(id string, now time.Time) {
+func (d *Document) advance(r *Revision, now time.Time) {
+	id := r.ID
 	p := d.Progress
 	if p.Index+1 == len(p.Stages) {
 		p.Status = "complete"
 		d.Record("system", "completed", id)
+		return
+	}
+	if p.BlockedDevice != "" {
+		return
+	}
+	if bad := d.ineligible(r.Target, p.Stages[p.Index+1].Devices); bad != "" {
+		p.Status = "paused"
+		p.BlockedDevice = bad
+		d.Record("system", "paused", id)
 		return
 	}
 	p.Index++
@@ -183,14 +218,14 @@ func (s *Server) recoverRelease(d *Document) bool {
 }
 func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
 	p := d.Progress
-	if p == nil || p.Status == "complete" || p.Status == "rolled back" {
+	if p == nil || p.Index < 0 || p.Status == "complete" || p.Status == "rolled back" {
 		return false
 	}
 	st := p.Stages[p.Index]
 	ok, bad := 0, 0
 	for _, id := range st.Devices {
 		dev := d.Fleet[id]
-		if dev.Revoked || dev.Observed != d.Active.ID || dev.At.Before(p.Started) || now.Sub(dev.At) > 15*time.Minute {
+		if dev == nil || dev.Target != d.Active.Target || dev.Revoked || dev.Observed != d.Active.ID || dev.At.Before(p.Started) || now.Sub(dev.At) > 15*time.Minute {
 			continue
 		}
 		switch dev.Status {
@@ -204,6 +239,10 @@ func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
 	if st.Rollback > 0 && bad*100 >= st.Rollback*n && s.recoverRelease(d) {
 		return true
 	}
+	// Keep monitoring the last assigned stage for recovery while expansion is blocked.
+	if p.BlockedDevice != "" {
+		return false
+	}
 	status := "observing"
 	switch {
 	case bad*100 > st.Maximum*n || (st.Rollback > 0 && bad*100 >= st.Rollback*n):
@@ -213,7 +252,7 @@ func (s *Server) evaluate(d *Document, now time.Time, manual bool) bool {
 	case ok*100 < st.Minimum*n:
 		status = "paused"
 	case manual || st.Automatic && p.Status == "observing":
-		d.advance(d.Active.ID, now)
+		d.advance(d.Active, now)
 		return true
 	default:
 		status = "awaiting approval"
@@ -234,9 +273,10 @@ func (s *Server) RunRollouts(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-ticker.C:
+		case <-ticker.C:
 			d, e := s.Load(ctx)
-			if e == nil && s.evaluate(d, now, false) {
+			if e == nil && s.evaluate(d, time.Now(), false) {
+				// A conflicting write is retried from a fresh snapshot on the next tick.
 				_ = s.Save(ctx, d)
 			}
 		}

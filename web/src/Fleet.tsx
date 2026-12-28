@@ -1,3 +1,4 @@
+import { Membership, memberships, selectors } from "./Membership";
 import { useEffect, useRef, useState } from "react";
 import { Copy, Monitor, Plus, ShieldOff } from "lucide-react";
 import "./fleet.css";
@@ -42,6 +43,7 @@ function inventory(devices: Entry[]) {
             ? "stale"
             : (report ?? "pending");
       return {
+        ...memberships(device),
         id: String(device.id),
         target: String(device.target) as keyof typeof platforms,
         assigned: String(device.assigned || ""),
@@ -301,14 +303,31 @@ function RevisionID({ value }: { value: string }) {
   );
 }
 
-export function Fleet(props: Props) {
+export function Fleet(
+  props: Props & { busy: boolean; change: (path: string, body: Entry) => void },
+) {
   const rows = inventory(props.devices);
   const admin = props.roles.includes("admin");
   const [dialog, setDialog] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
+  const [department, setDepartment] = useState("");
+  const [group, setGroup] = useState("");
+  const [selection, setSelection] = useState<string[]>([]);
+  const directory = selectors(props.devices);
+  useEffect(() => {
+    if (department && !directory.department.includes(department))
+      setDepartment("");
+    if (group && !directory.group.includes(group)) setGroup("");
+  }, [department, group, props.devices]);
+  useEffect(
+    () => setSelection([]),
+    [props.devices, department, group, filter, query],
+  );
   const visible = rows.filter(
     (row) =>
+      (!department || row.department === department) &&
+      (!group || row.groups.includes(group)) &&
       (!filter || row.health === filter) &&
       row.id.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -363,11 +382,44 @@ export function Fleet(props: Props) {
               ))}
             </select>
           </div>
+          <div className="membership-fields">
+            <label>
+              Department
+              <select
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              >
+                <option value="">All departments</option>
+                {directory.department.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Group
+              <select value={group} onChange={(e) => setGroup(e.target.value)}>
+                <option value="">All groups</option>
+                {directory.group.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {admin && selection.length > 0 && (
+            <Membership
+              selected={selection}
+              busy={props.busy}
+              change={props.change}
+              clear={() => setSelection([])}
+            />
+          )}
           <div className="scroll">
             <table>
               <thead>
                 <tr>
+                  {admin && <th>Select</th>}
                   <th>Device ID</th>
+                  <th>Membership</th>
                   <th>Platform</th>
                   <th>Health</th>
                   <th>Assigned</th>
@@ -379,8 +431,34 @@ export function Fleet(props: Props) {
               <tbody>
                 {visible.map((row) => (
                   <tr key={row.id}>
+                    {admin && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={"Select " + row.id}
+                          disabled={
+                            row.health === "revoked" ||
+                            (!selection.includes(row.id) &&
+                              selection.length >= 500)
+                          }
+                          checked={selection.includes(row.id)}
+                          onChange={(e) =>
+                            setSelection(
+                              e.target.checked
+                                ? [...selection, row.id]
+                                : selection.filter((id) => id !== row.id),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
                     <td>
                       <strong>{row.id}</strong>
+                    </td>
+                    <td>
+                      {row.department || "—"}
+                      <br />
+                      {row.groups.join(", ")}
                     </td>
                     <td>{platforms[row.target]}</td>
                     <td>
