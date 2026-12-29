@@ -2,6 +2,10 @@
 
 The 28 December source build adds policy transfer, group targeting, assignment windows, notification routes and compliance reporting. The native commands and dashboard compiled. The verification below does not cover these additions. Runtime checks, database migration exercises, live provider acceptance and visual PDF inspection remain open.
 
+## MDM package checks on 30 December 2026
+
+The [MDM support matrix](mdm.md#what-has-been-checked) records beta.2 archive checks and local macOS ARM64 wrapper results. Enrolled vendor deployments remain open.
+
 ## Earlier development checks
 
 Historical evidence from before the visual editor, fleet dashboard, profile settings and installer changes. Those additions have not undergone the checks below.

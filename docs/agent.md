@@ -11,6 +11,8 @@ Both files contain standard base64 with a trailing newline. Key generation refus
 
 ## Offline installation
 
+For managed fleets, follow the [MDM deployment guide](mdm.md) for staging, detection and removal.
+
 An administrator can download the exact signed response from `GET /api/package?id=REVISION` using bearer authentication. Transfer that response unchanged as `release.json`. Keep the trusted public key separate. The agent checks the signature, workspace, native target and release sequence. A bundle includes the complete contents of `managed-settings.json` and optional `.claude/agents/<slug>.md` files. The installer never executes them.
 
 Use an existing local directory under exclusive administrative control. Protect the entire tree from untrusted writers, including on Windows through directory ACLs. The example uses a disposable root. Choose a location appropriate for the consuming software when deploying. Verification checks files on disk and cannot establish whether a client loaded them.

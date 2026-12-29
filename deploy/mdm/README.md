@@ -1,4 +1,6 @@
-# Agentless delivery
+# Scripted MDM delivery
+
+See the [MDM deployment guide](../../docs/mdm.md) for the support matrix, pilot setup and version-specific Intune detection.
 
 These adapters run one signed installation, verification or removal. They do not create a service or connect to a vendor API. Use a protected package directory and a dedicated, administrator-controlled managed root. Provision the target-native agent executable and signing.pub via a trusted channel. Deliver release.json separately. Never stage a signing private key. Keep the executable, public key and scripts available for removal.
 
@@ -17,7 +19,7 @@ Run jamf.sh as a policy script after staging the package. Set parameters 4 throu
 
 ## Intune
 
-Package Manage.ps1 and agent.exe as an administrator-controlled Win32 application. Provision the public key independently and deploy the signed release to the application directory. Invoke the staged script using an absolute path. Use the verify action for detection and uninstall for removal. Verification writes a success message on exit 0. For example, run this command in PowerShell after provisioning.
+Package Manage.ps1 and agent.exe as an administrator-controlled Win32 application. Provision the public key independently and deploy the signed release to the application directory. Invoke the staged script using an absolute path. Use verify to check installed files and uninstall for removal. For upgrades also match the expected bundle digest as described in the guide. Verification writes a success message on exit 0. For example, run this command in PowerShell after provisioning.
 
 ```powershell
 & 'C:\Program Files\CMC\Manage.ps1' -Action install -Root 'C:\Program Files\ClaudeCode' -Workspace engineering

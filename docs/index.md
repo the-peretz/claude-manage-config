@@ -19,6 +19,8 @@ Claude Manage Config lets you preview policy changes locally or review them in a
 
 ## Deploy and monitor
 
+**[Deploy with MDM](mdm.md)** — Prepare a pilot with Jamf Pro, Microsoft Intune, JumpCloud or a generic command runner. Check platform coverage, verify the intended release and plan removal.
+
 [Plan a staged rollout](rollouts.md), [install and verify signed files](agent.md) and [review fleet status](fleet.md). Device reports confirm installed files. They cannot confirm which settings Claude Code enforces.
 
 In beta.2, [schedule assignments](rollouts.md#schedule-new-assignments), [route notifications](integrations.md#deployment-notifications) and [download compliance evidence](compliance.md).

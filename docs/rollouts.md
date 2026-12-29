@@ -8,6 +8,8 @@ An approval without a rollout creates a record for review and, when a signing ke
 
 In beta.2, sign in as an admin, open **Releases** and expand a revision under **Release history**. **Download signed package** appears when the server has a signed package for that revision. Keep the bytes unchanged. You can rename the file to `release.json` to follow the [offline installation guide](agent.md). Downloading a package does not advance the rollout.
 
+For offline distribution through Jamf, Intune or JumpCloud, follow the [MDM guide](mdm.md). Your device manager controls delivery timing and scope.
+
 ## Enroll devices
 
 An admin sends `POST /api/enroll` with the current version from `GET /api/version`, a unique device ID and a target. For example, use `{"version":5,"id":"pilot-01","target":"linux"}`. Provision the returned token only to that device. Enrollment increments the version. Repeat for each machine. A device may retrieve only its own current assignment and report against that exact release.

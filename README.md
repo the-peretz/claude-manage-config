@@ -70,7 +70,7 @@ For a native build, install Python 3, Node.js 22.12+ with npm, and Go. Run `pyth
 | Choose preconfigured GitHub and OTLP profiles or toggle SSO | [Integrations](docs/integrations.md) |
 | Enroll device agents and recover releases | [Rollouts](docs/rollouts.md) |
 | Install, verify or remove signed files | [Endpoint guide](docs/agent.md) |
-| Deliver through an existing device manager | [MDM wrappers](deploy/mdm/README.md) |
+| Deploy with Jamf, Intune, JumpCloud or another MDM | [Deployment guide and support matrix](docs/mdm.md) |
 
 One server instance serves one workspace. The dashboard and CLI use the same Go renderer. The server stores revision snapshots and audit events, verifies the configured approval path, and signs packages when a key is provided. The endpoint checks package scope and signature before installation. Its file reports confirm installed bytes. They cannot prove which settings a Claude client enforces.
 

@@ -14,7 +14,7 @@ Verification queries GitHub directly. The reviewer must differ from the PR autho
 
 Set CMC_OTLP_METRICS_URL to the full trusted OTLP/HTTP metrics URL, including its path. Leave it unset to disable exports. HTTPS is required outside loopback. The exporter sends a delta count of one per selected event using [OTLP JSON](https://opentelemetry.io/docs/specs/otlp/). The event attribute uses a fixed vocabulary covering drafts, approvals, verification, drift, failures, completion and recovery. No prompts, filenames, workspace IDs, usernames, credentials or policy contents are included. A bounded queue drops excess events. Export failures are best effort and do not affect database commits.
 
-See [device management](https://github.com/the-peretz/claude-manage-config/blob/main/deploy/mdm/README.md) for deployment and [single sign-on](sso.md) for identity providers.
+See [device management](mdm.md) for deployment and [single sign-on](sso.md) for identity providers.
 
 ## Manage integrations from Settings
 
