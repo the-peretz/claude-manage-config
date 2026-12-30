@@ -331,3 +331,68 @@ func (b *slowBody) Read(p []byte) (int, error) {
 	}
 	return b.rest.Read(p)
 }
+
+func TestAccountPasswordHashedOutsideWriteLock(t *testing.T) {
+	f := newWrites(t)
+	var hashed int
+	real := localAccount
+	t.Cleanup(func() { localAccount = real })
+	localAccount = func(secret string, roles []string) (auth.Account, error) {
+		hashed++
+		if !f.s.writes.TryLock() {
+			t.Error("hashed under the write lock")
+		} else {
+			f.s.writes.Unlock()
+		}
+		return real(secret, roles)
+	}
+	account := func(username, secret string, version int) body {
+		return body{"version": version, "username": username, "password": secret, "roles": []string{"viewer"}}
+	}
+	if code, out := send(f.s, f.owner, "accounts", account("review", password, 1)); code != 200 || hashed != 1 {
+		t.Fatal(code, out, hashed)
+	}
+	code, out := send(f.s, "", "login", body{"username": "review", "password": password})
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	hashed = 0
+	version := int(f.load(t).Version)
+	if code, out := send(f.s, out["token"].(string), "accounts", account("other", password, version)); code != 403 || hashed != 0 {
+		t.Fatal("caller without the role", code, out, hashed)
+	}
+	long := strings.Repeat("x", 73)
+	for _, c := range []struct {
+		code    int
+		message string
+		in      body
+	}{
+		{409, "workspace changed, reload before submitting", account("", "", 1)},
+		{400, "username and password required", account("service/x", password, version)},
+		{409, "account exists", account("review", long, version)},
+		{400, "invalid password", account("other", long, version)},
+	} {
+		if code, out := send(f.s, f.owner, "accounts", c.in); code != c.code || out["error"] != c.message {
+			t.Fatal(c.message, code, out)
+		}
+	}
+}
+
+// Waiting for a retry must neither hold the write lock nor outlast the context.
+func TestRetryWait(t *testing.T) {
+	f := newWrites(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	var runs int
+	err := f.s.update(ctx, func(d *Document) {
+		runs++
+		d.conflicted = true
+		cancel()
+	})
+	if err != nil || runs != 1 {
+		t.Fatal(err, runs)
+	}
+	if !f.s.writes.TryLock() {
+		t.Fatal("write lock still held")
+	}
+	f.s.writes.Unlock()
+}

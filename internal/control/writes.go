@@ -4,35 +4,55 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"math/rand/v2"
 	"net/http"
+	"time"
 )
 
 // A save only conflicts when another server instance writes the same workspace.
-const saveAttempts = 5
+const saveAttempts = 10
+
+// retryStep scales the random wait before a retry, so that instances which
+// collided are unlikely to collide again.
+const retryStep = 10 * time.Millisecond
 
 // update runs change on a freshly loaded document under the write lock. A change
 // whose save loses against another writer runs again on a new load, so it must
 // keep every effect inside the document or overwrite it on each run. Changes
 // that carry a review version reject the new document if that version moved.
+// The lock is free while a retry waits. A cancelled context ends the retries and
+// leaves the outcome of the last run.
 func (s *Server) update(ctx context.Context, change func(*Document)) error {
 	if s.beforeWrite != nil {
 		s.beforeWrite()
 	}
-	s.writes.Lock()
-	defer s.writes.Unlock()
 	for attempt := 1; ; attempt++ {
-		d, err := s.Load(ctx)
-		if err != nil {
+		conflicted, err := s.attempt(ctx, change)
+		if err != nil || !conflicted || attempt == saveAttempts {
 			return err
 		}
-		if s.afterLoad != nil {
-			s.afterLoad()
-		}
-		change(d)
-		if !d.conflicted || attempt == saveAttempts {
+		select {
+		case <-ctx.Done():
 			return nil
+		case <-time.After(rand.N(time.Duration(attempt) * retryStep)):
 		}
 	}
+}
+
+// attempt loads and changes the document once. It reports whether the save lost
+// against another writer.
+func (s *Server) attempt(ctx context.Context, change func(*Document)) (bool, error) {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+	d, err := s.Load(ctx)
+	if err != nil {
+		return false, err
+	}
+	if s.afterLoad != nil {
+		s.afterLoad()
+	}
+	change(d)
+	return d.conflicted, nil
 }
 
 // apply is update for a request. The response is held in memory and sent after

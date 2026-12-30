@@ -263,7 +263,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A preview is a POST that changes nothing.
 	if r.Method != "POST" || r.URL.Path == "/api/preview" {
 		if d, ok := s.read(w, r); ok {
-			s.member(w, r, d, token, "")
+			s.member(w, r, d, token, "", nil)
 		}
 		return
 	}
@@ -274,8 +274,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var hashed *newAccount
+	if r.URL.Path == "/api/accounts" {
+		var ok bool
+		if hashed, ok = s.hashPassword(w, r, token); !ok {
+			return
+		}
+	}
 	s.apply(w, r, rewind, func(w http.ResponseWriter, d *Document) {
-		s.member(w, r, d, token, merged)
+		s.member(w, r, d, token, merged, hashed)
 	})
 }
 
@@ -357,8 +364,41 @@ func (s *Server) verifyMerge(w http.ResponseWriter, r *http.Request, token strin
 	return id, true
 }
 
+type newAccount struct {
+	account auth.Account
+	err     error
+}
+
+var localAccount = auth.Local
+
+// hashPassword does the slow part of creating an account before the write lock
+// is taken, and only for an owner. It returns nil when there is nothing to hash.
+// All rejections of the request are left to member, which makes every check on
+// the document that will be changed.
+func (s *Server) hashPassword(w http.ResponseWriter, r *http.Request, token string) (*newAccount, bool) {
+	d, ok := s.read(w, r)
+	if !ok {
+		return nil, false
+	}
+	c, ok := d.Tokens.Authenticate(token, time.Now())
+	if !ok || !c.Has("owner") {
+		return nil, true
+	}
+	var in changeRequest
+	discard := &response{header: http.Header{}}
+	if !decode(discard, r, &in) || len(in.Roles) == 0 || !validRoles(in.Roles) || !validLogin(in.Username, in.Password) {
+		return nil, true
+	}
+	account, err := localAccount(in.Password, in.Roles)
+	return &newAccount{account, err}, true
+}
+
+func validLogin(username, password string) bool {
+	return !strings.HasPrefix(username, "service/") && strings.TrimSpace(username) != "" && strings.TrimSpace(password) != ""
+}
+
 // member serves a request made with a session or service token.
-func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, token, merged string) {
+func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, token, merged string, hashed *newAccount) {
 	ctx := r.Context()
 	c, ok := d.Tokens.Authenticate(token, time.Now())
 	if !ok {
@@ -730,7 +770,7 @@ func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, tok
 			}
 			return
 		}
-		if strings.HasPrefix(in.Username, "service/") || strings.TrimSpace(in.Username) == "" || strings.TrimSpace(in.Password) == "" {
+		if !validLogin(in.Username, in.Password) {
 			reject(w, 400, "username and password required")
 			return
 		}
@@ -738,12 +778,17 @@ func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, tok
 			reject(w, 409, "account exists")
 			return
 		}
-		acct, err := auth.Local(in.Password, in.Roles)
-		if err != nil {
+		// The hash was made before the lock was taken. It is missing only if
+		// the caller was not yet an owner at that time.
+		if hashed == nil {
+			reject(w, 409, "workspace changed, reload before submitting")
+			return
+		}
+		if hashed.err != nil {
 			reject(w, 400, "invalid password")
 			return
 		}
-		d.Accounts[in.Username] = acct
+		d.Accounts[in.Username] = hashed.account
 		d.Record(c.Actor, "create account", in.Username)
 	case "/api/revoke":
 		if !c.Has("owner") && in.ID != c.ID {
