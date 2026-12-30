@@ -366,6 +366,24 @@ func (s *Server) evaluateStage(d *Document, r *Revision, now time.Time, blocked 
 	return true
 }
 
+func (s *Server) tick(ctx context.Context) {
+	var check *schedulerCheck
+	err := s.update(ctx, func(d *Document) {
+		check = nil
+		if d.Active == nil || d.Progress == nil {
+			return
+		}
+		// A failed write is left for the next tick.
+		if s.evaluate(d, false) && s.Save(ctx, d) != nil {
+			return
+		}
+		check = &schedulerCheck{d.Active.ID, d.Version, s.now()}
+	})
+	if err == nil && check != nil {
+		s.lastCheck.Store(check)
+	}
+}
+
 // RunRollouts evaluates elapsed windows without requiring another device report.
 func (s *Server) RunRollouts(ctx context.Context) {
 	ticker := time.NewTicker(15 * time.Second)
@@ -375,17 +393,7 @@ func (s *Server) RunRollouts(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			d, e := s.Load(ctx)
-			if e != nil || d.Active == nil || d.Progress == nil {
-				continue
-			}
-			if s.evaluate(d, false) {
-				// A conflicting write is retried from a fresh snapshot on the next tick.
-				if s.Save(ctx, d) != nil {
-					continue
-				}
-			}
-			s.lastCheck.Store(&schedulerCheck{d.Active.ID, d.Version, s.now()})
+			s.tick(ctx)
 		}
 	}
 }
@@ -417,9 +425,14 @@ func (d *Document) enroll(id, target string) (string, bool) {
 	d.Fleet[id] = &Device{ID: id, Target: target, Status: "unknown"}
 	return secret, true
 }
-func (s *Server) device(w http.ResponseWriter, r *http.Request, d *Document, token string) {
+func (s *Server) device(w http.ResponseWriter, r *http.Request, token string) {
 	h := sha256.Sum256([]byte(token))
-	dev := d.Fleet[d.DeviceTokens[hex.EncodeToString(h[:])]]
+	credential := hex.EncodeToString(h[:])
+	d, ok := s.read(w, r)
+	if !ok {
+		return
+	}
+	dev := d.Fleet[d.DeviceTokens[credential]]
 	if dev == nil {
 		reject(w, 401, "unknown device")
 		return
@@ -441,7 +454,7 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request, d *Document, tok
 	if !decode(w, r, &report) {
 		return
 	}
-	code, message := s.recordReport(r.Context(), hex.EncodeToString(h[:]), report)
+	code, message := s.recordReport(r.Context(), credential, report)
 	if code != 200 {
 		reject(w, code, message)
 		return
@@ -455,15 +468,17 @@ type deviceReport struct {
 	Sequence             int64
 }
 
-func (s *Server) recordReport(ctx context.Context, credential string, report deviceReport) (int, string) {
-	// Only serialize the read-modify-write section. Do not hold the lock
-	// while receiving the request body or writing the HTTP response.
-	s.reports.Lock()
-	defer s.reports.Unlock()
-	d, err := s.Load(ctx)
+func (s *Server) recordReport(ctx context.Context, credential string, report deviceReport) (code int, message string) {
+	err := s.update(ctx, func(d *Document) {
+		code, message = s.applyReport(ctx, d, credential, report)
+	})
 	if err != nil {
 		return 500, "cannot load workspace"
 	}
+	return code, message
+}
+
+func (s *Server) applyReport(ctx context.Context, d *Document, credential string, report deviceReport) (int, string) {
 	dev := d.Fleet[d.DeviceTokens[credential]]
 	if dev == nil || dev.Revoked {
 		return 401, "unknown device"
@@ -494,7 +509,7 @@ func (s *Server) recordReport(ctx context.Context, credential string, report dev
 	dev.Status = report.Status
 	dev.Observed = observed
 	rolloutChanged := s.evaluate(d, false)
-	err = s.save(ctx, d, rolloutChanged)
+	err := s.save(ctx, d, rolloutChanged)
 	if errors.Is(err, storage.ErrConflict) {
 		return 409, "workspace changed"
 	}

@@ -2,7 +2,11 @@ package control
 
 import "net/http"
 
-func (s *Server) sso(w http.ResponseWriter, r *http.Request, d *Document) {
+func (s *Server) sso(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.read(w, r)
+	if !ok {
+		return
+	}
 	enabled := s.SSO != nil && s.selection(d).SSO
 	if r.Method == "GET" && r.URL.Path == "/api/sso/providers" {
 		providers := []string{}
@@ -17,13 +21,24 @@ func (s *Server) sso(w http.ResponseWriter, r *http.Request, d *Document) {
 		return
 	}
 	if r.URL.Path == "/api/sso/exchange" {
+		// The ticket is single use, so consume it once, outside any retry.
 		username := s.SSO.Exchange(r)
-		account, ok := d.Accounts[username]
-		if username == "" || !ok || len(account.Roles) == 0 {
+		if username == "" {
 			reject(w, 401, "invalid sign-in")
 			return
 		}
-		s.session(w, r, d, username, account.Roles)
+		s.apply(w, r, func() {}, func(w http.ResponseWriter, d *Document) {
+			if !s.selection(d).SSO {
+				reject(w, 404, "SSO disabled")
+				return
+			}
+			account, ok := d.Accounts[username]
+			if !ok || len(account.Roles) == 0 {
+				reject(w, 401, "invalid sign-in")
+				return
+			}
+			s.session(w, r, d, username, account.Roles)
+		})
 		return
 	}
 	s.SSO.ServeHTTP(w, r)

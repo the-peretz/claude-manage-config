@@ -29,7 +29,9 @@ Login returns a bearer token and its public ID. Sessions last 12 hours. Service 
 
 Authenticated clients can use `GET /api/version` to retrieve only the current numeric workspace version, for example `{"version":3}`.
 
-Administrative writes, login, logout and stage transitions advance the workspace version. Routine device reports use a separate storage generation, so an unchanged rollout does not invalidate a human review. Requests containing duplicate JSON fields are rejected. The server stores the validated rollout with explicit defaults before computing its revision ID. A conflicting write returns HTTP 409. Reload state and review the changes before submitting again. Mutations return the updated state except login, service credential creation and logout. Credentials and policy contents never appear in audit events.
+Administrative writes, login, logout and stage transitions advance the workspace version. Routine device reports use a separate storage generation, so an unchanged rollout does not invalidate a human review. Requests containing duplicate JSON fields are rejected. The server stores the validated rollout with explicit defaults before computing its revision ID. A write that names an outdated version returns HTTP 409. Reload state and review the changes before submitting again. Mutations return the updated state except login, service credential creation and logout. Credentials and policy contents never appear in audit events.
+
+Each instance applies writes one at a time, so routine device reports and other writes that leave the version unchanged do not make a write fail. When instances share a database and another one saves first, the server reloads and applies the change again if the version is still the same, up to five attempts in total. Sign-in, sign-out and device reports carry no version and are applied again from the latest workspace. A request returns HTTP 409 if every attempt loses. In Git mode the merge is verified once, and the version, candidate and credential are checked again before the approval is saved.
 
 ## Manage workspace access
 
