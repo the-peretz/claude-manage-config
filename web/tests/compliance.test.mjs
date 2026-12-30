@@ -62,7 +62,9 @@ test(
         });
       });
       await click("Reports");
-      await page.getByLabel("Platform", { exact: true }).selectOption("linux");
+      await page
+        .getByRole("combobox", { name: "Platform", exact: true })
+        .selectOption("linux");
       await page.getByText(/Platform linux/).waitFor();
       await page.getByText(new RegExp(asOf)).first().waitFor();
       current = "2027-01-06T00:00:00Z";

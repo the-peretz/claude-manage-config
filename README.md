@@ -10,7 +10,7 @@ Review Claude Code policy changes before distributing them to macOS, Windows and
 
 [Download the 15-second demo (1080p MP4)](https://github.com/the-peretz/claude-manage-config/releases/download/v0.1.0-beta.1/claude-manage-config-demo.mp4) · [View a release review screenshot](docs/release-review.png) · [Operator guides](https://the-peretz.github.io/claude-manage-config/)
 
-**New in beta.2** — [Preview a draft](docs/editor.md#preview-before-submitting) against the active release, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history.
+**New in beta.2** — [Preview a draft](docs/editor.md#preview-before-submitting) against the latest approved release for the same platform, [build rollout stages](docs/rollouts.md#define-stages) from enrolled devices and download signed packages from release history.
 
 Beta.2 also supports [policy import and export](docs/editor.md), [department and group targeting](docs/rollouts.md#target-a-department-or-group), [scheduled assignments](docs/rollouts.md#schedule-new-assignments), [Slack, Teams and webhooks](docs/integrations.md#deployment-notifications) and [fleet compliance PDFs](docs/compliance.md). Back up the database and keys and [review the upgrade instructions](docs/rollouts.md#upgrade-and-rollback) before starting the updated server. Startup migrates the database.
 

@@ -111,16 +111,31 @@ function files(r?: Revision): Record<string, string> {
   return r ? { "managed-settings.json": r.rendered, ...r.assets } : {};
 }
 
+// History is append-ordered, so the last match is the newest for the platform.
+function comparisonBase(history: Revision[] = [], target: string) {
+  return history.filter((r) => r.target === target).pop();
+}
+
+function ComparisonNote({ base }: { base?: Revision }) {
+  return (
+    <p>
+      {base
+        ? `Compared with the latest approved ${base.target} release ${base.id.slice(0, 12)}`
+        : "First release for this platform"}
+    </p>
+  );
+}
+
 function RevisionDiff({
-  active,
+  base,
   revision,
   pending,
 }: {
-  active?: Revision;
+  base?: Revision;
   revision: Revision;
   pending: boolean;
 }) {
-  const before = files(pending ? active : undefined);
+  const before = files(pending ? base : undefined);
   const after = files(revision);
   const paths = Object.keys({ ...before, ...after }).sort();
   return (
@@ -154,12 +169,12 @@ function RevisionDiff({
 }
 
 function DraftPreview({
-  active,
+  history,
   preview,
   inventory = [],
 }: {
   inventory?: Entry[];
-  active?: Revision;
+  history?: Revision[];
   preview: Preview;
 }) {
   const heading = React.useRef<HTMLHeadingElement>(null);
@@ -167,6 +182,7 @@ function DraftPreview({
     heading.current?.focus();
   }, [preview]);
   const { revision, signingConfigured } = preview;
+  const base = comparisonBase(history, revision.target);
   const stages = revision.rollout?.stages ?? [];
   const devices = stages.reduce((sum, stage) => sum + stage.devices.length, 0);
   return (
@@ -174,12 +190,6 @@ function DraftPreview({
       <h2 ref={heading} tabIndex={-1}>
         Draft preview
       </h2>
-      {active && active.target !== revision.target && (
-        <p>
-          Comparing the active {active.target} release with the proposed{" "}
-          {revision.target} release.
-        </p>
-      )}
       <code>{revision.id}</code>
       <p>
         {revision.target} · {revision.mode} approval · {devices}{" "}
@@ -192,7 +202,8 @@ function DraftPreview({
       )}
       <ScheduleSummary schedule={revision.rollout?.schedule} />
       <Recipients stages={stages} devices={inventory} />
-      <RevisionDiff active={active} revision={revision} pending />
+      <ComparisonNote base={base} />
+      <RevisionDiff base={base} revision={revision} pending />
     </section>
   );
 }
@@ -360,6 +371,7 @@ function App() {
   };
   const current = candidate || active;
   const pending = candidate && candidate.id !== active?.id;
+  const base = current && comparisonBase(state.history, current.target);
   const progress = state.progress;
   const terminal =
     !!progress &&
@@ -501,7 +513,7 @@ function App() {
               busy={busy}
               request={request}
               renderPreview={(result) => (
-                <DraftPreview active={active} preview={result} />
+                <DraftPreview history={state.history} preview={result} />
               )}
               replace={(text, platform) => {
                 setYaml(text);
@@ -587,7 +599,7 @@ function App() {
               </div>
               {preview && (
                 <DraftPreview
-                  active={active}
+                  history={state.history}
                   preview={preview}
                   inventory={state.devices}
                 />
@@ -608,8 +620,9 @@ function App() {
                     </h2>
                     <span className="chip">{current.target}</span>
                   </div>
+                  {pending && <ComparisonNote base={base} />}
                   <RevisionDiff
-                    active={active}
+                    base={pending ? base : active}
                     revision={current}
                     pending={!!pending}
                   />

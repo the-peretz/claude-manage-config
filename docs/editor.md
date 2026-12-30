@@ -8,7 +8,9 @@ If visual editing pauses, correct the source in **Policy YAML**. The server chec
 
 ## Preview before submitting
 
-Available in beta.2. Choose **Preview changes** in **New draft** to compare the rendered settings and managed agent files with the active release. The comparison includes removed files. With no active release, every file is new. If the active release targets another platform, review that difference as well.
+Available in beta.2. Choose **Preview changes** in **New draft** to compare the rendered settings and managed agent files with the latest approved release for the selected target. Releases for other platforms are ignored, even if one of them is the active release. The comparison includes removed files. The preview names the release used as the base. With no approved release for the target, it says **First release for this platform** and every file is new. The approval page for a pending draft uses the same base.
+
+The base is the newest entry for that platform in **Release history**, including recovery releases. A release with a staged, cancelled or expired rollout may not have reached every device, so check **Devices** for what each one runs.
 
 The server validates the policy and [rollout](rollouts.md#define-stages) using the same rules as submission. Check how many devices would receive the release and whether signing is configured. A server needs a signing key to approve device delivery. Preview sends the draft to the server without saving a revision, replacing the pending review, signing files or assigning devices.
 
@@ -30,7 +32,7 @@ Review the YAML and configure any rollout before submitting. Applying a template
 
 In beta.2, editors and admins can choose **Import YAML** under **New draft**. Select one nonempty UTF-8 `.yaml` or `.yml` file containing a single v1 document without aliases or duplicate keys. Both the file and the JSON preview request must fit within 1 MiB. Escaping quotes and line breaks can make the request larger than the file.
 
-Review the imported source, especially hooks, plugins and managed agents. The dashboard keeps the current target if supported. Otherwise choose a listed platform. **Preview import** sends the whole file to this workspace server for validation and comparison with the active release. Import never runs hooks. If the workspace changes, refresh, select the file again and preview it against the latest release.
+Review the imported source, especially hooks, plugins and managed agents. The dashboard keeps the current target if supported. Otherwise choose a listed platform. **Preview import** sends the whole file to this workspace server for validation and comparison with the latest approved release for the selected target. Import never runs hooks. If the workspace changes, refresh, select the file again and preview it against the latest approved release for that target.
 
 **Cancel import** leaves local edits and rollout untouched. **Replace draft and clear rollout** copies the source and selected target into the local draft. Set up any rollout again before submitting for normal review and approval.
 

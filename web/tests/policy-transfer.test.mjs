@@ -17,7 +17,7 @@ test(
       await page.getByLabel("Password").fill(process.env.CMC_PASSWORD);
       await click("Sign in");
       await click("New draft");
-      const yaml = page.getByLabel("Policy YAML", { exact: true });
+      const yaml = page.getByRole("textbox", { name: "Policy YAML", exact: true });
       const rollout = page.getByLabel("Rollout JSON (optional)");
       const edits = "name: unfinished\n# local edits\n";
       const plan = '{"stages": [{"devices": ["pilot"]}]}';
@@ -65,7 +65,7 @@ test(
       const imported = ("# portable\n" + source)
         .replace("[macos, windows, linux]", "[macos, windows]")
         .replaceAll("\n", "\r\n");
-      await page.getByLabel("Target", { exact: true }).selectOption("linux");
+      await page.getByRole("combobox", { name: "Target", exact: true }).selectOption("linux");
       await choose(imported);
       await transfer.getByLabel("Import target").selectOption("windows");
       await page.route("**/api/preview", (route) =>
@@ -83,7 +83,7 @@ test(
       await click(replace);
       assert.equal(await rollout.inputValue(), "");
       assert.equal(await yaml.inputValue(), imported.replaceAll("\r\n", "\n"));
-      assert.equal(await page.getByLabel("Target", { exact: true }).inputValue(), "windows");
+      assert.equal(await page.getByRole("combobox", { name: "Target", exact: true }).inputValue(), "windows");
       await checkDownload(imported);
       await choose(source);
       await click("Preview import");
