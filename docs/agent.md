@@ -17,7 +17,7 @@ An administrator can download the exact signed response from `GET /api/package?i
 
 Use an existing local directory under exclusive administrative control. Protect the entire tree from untrusted writers, including on Windows through directory ACLs. The example uses a disposable root. Choose a location appropriate for the consuming software when deploying. Verification checks files on disk and cannot establish whether a client loaded them.
 
-On macOS and Linux, the software that consumes the policy reads it as an ordinary user. The agent creates `.claude` and `.claude/agents` with mode 0755 and files with mode 0644, whatever the umask is. A managed file or agent directory that other users cannot read counts as drift. `verify` reports it, and installing the same release or polling repairs it. Polling repairs permissions without sending a drift report, so it does not count against a rollout. Permissions alone do not block `uninstall`, which restores preexisting files with their saved modes. The root directory and its parents belong to you. The agent leaves their modes unchanged and warns when other users cannot enter the root. On Windows these checks do not apply. Review ACLs separately.
+On macOS and Linux, the software that consumes the policy reads it as an ordinary user. The agent creates `.claude` and `.claude/agents` with mode 0755 and files with mode 0644, whatever the umask is. A managed file or agent directory that other users cannot read counts as drift. `verify` reports it, and installing the same release or polling repairs it. Polling repairs permissions without sending a drift report, so it does not count against a rollout. Repairing unreadable modes may need the agent to run as root. Permissions alone do not block `uninstall`, which restores preexisting files with their saved modes. The root directory and its parents belong to you. The agent leaves their modes unchanged and warns when other users cannot enter the root. On Windows these checks do not apply. Review ACLs separately.
 
 ```sh
 mkdir -m 755 demo-root
@@ -48,10 +48,10 @@ The agent checks the release recorded in `.cmc-state` before every operation, an
 1. Generate a new key pair with `agent keygen`, using new file names.
 2. Distribute the new public key to endpoints as `-public` and keep the old public key beside it as `-previous`. Add `-previous old.pub` to `install`, `verify`, `uninstall`, `poll` or `run`. Repeat the option if an endpoint may still record an even older key.
 3. Set `CMC_SIGNING_KEY` on the server to the new private key and restart it. Offline packaging uses the new key with `cmc package --key`.
-4. Approve a new release for each platform. Packages approved earlier stay signed with the old key and endpoints using the new key reject them.
+4. Assign a new release to every enrolled device. Packages approved earlier stay signed with the old key and endpoints using the new key reject them. For each platform, approve a release with a [rollout](rollouts.md#define-stages) whose stages together cover all its enrolled devices. An approval without a rollout assigns nothing. Finish one platform's rollout before approving the next, because a new approval supersedes the current rollout and devices in its later stages keep their previous package.
 5. Once an endpoint has installed a release signed with the new key, remove `-previous` and the old public key.
 
-A previous key only authenticates the record already on disk. New packages must be signed with the current key, and sequence checks are unchanged. Between steps 2 and 4, an enrolled agent rejects the old assigned package and leaves its files as they are, without repairing drift or sending reports.
+A previous key only authenticates the record already on disk. New packages must be signed with the current key, and sequence checks are unchanged. From switching keys until the server assigns it a release signed with the new key, an enrolled agent rejects its old package. It leaves its files as they are and neither repairs drift nor sends reports.
 
 ## Recovery
 
