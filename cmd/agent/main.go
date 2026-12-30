@@ -213,6 +213,11 @@ func (c deviceClient) request(ctx context.Context, method, path string, b []byte
 
 func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 	recoveryErr := ep.Recover()
+	// A concurrent agent command is not a device failure. Report nothing and
+	// let the caller try again.
+	if errors.Is(recoveryErr, deployment.ErrBusy) {
+		return recoveryErr
+	}
 	b, err := c.request(ctx, http.MethodGet, "/api/assignment", nil)
 	if err != nil || b == nil {
 		return errors.Join(recoveryErr, err)
@@ -236,8 +241,14 @@ func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 		_, err = c.request(ctx, http.MethodPost, "/api/report", body)
 		return err
 	}
+	failure := func(err error) string {
+		if errors.Is(err, deployment.ErrRestore) {
+			return "restore_failed"
+		}
+		return "failed"
+	}
 	if recoveryErr != nil {
-		return errors.Join(recoveryErr, report("restore_failed", "", nil))
+		return errors.Join(recoveryErr, report(failure(recoveryErr), "", nil))
 	}
 	var driftErr error
 	hashes, err := ep.Reconcile(b, func(observed string) error {
@@ -247,12 +258,13 @@ func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 	if driftErr != nil {
 		return driftErr
 	}
+	if errors.Is(err, deployment.ErrBusy) {
+		return err
+	}
 
 	status := "verified"
-	if errors.Is(err, deployment.ErrRestore) {
-		status = "restore_failed"
-	} else if err != nil {
-		status = "failed"
+	if err != nil {
+		status = failure(err)
 	}
 	return errors.Join(err, report(status, "", hashes))
 }

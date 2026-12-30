@@ -195,3 +195,116 @@ func TestPreviousKeyFlag(t *testing.T) {
 	must(invoke("poll", "new", append(previous, "-server", server.URL)...))
 	must(invoke("verify", "new"))
 }
+
+func TestPollWhileBusy(t *testing.T) {
+	root := t.TempDir()
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := deployment.Endpoint{Root: root, Workspace: "test", Public: pub}
+	b, err := deployment.Sign(deployment.Manifest{ID: "v1", Workspace: "test", Sequence: 1, Target: deployment.Target(), Files: map[string][]byte{"managed-settings.json": []byte("{}")}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ep.Install(b); err != nil {
+		t.Fatal(err)
+	}
+	// Reconcile calls back about drift with the installation lock held.
+	hold := func() (release func()) {
+		if err := os.WriteFile(filepath.Join(root, "managed-settings.json"), []byte("edited"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		held, resume, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		go func() {
+			_, err := ep.Reconcile(b, func(string) error {
+				close(held)
+				<-resume
+				return nil
+			})
+			done <- err
+		}()
+		select {
+		case <-held:
+		case err := <-done:
+			t.Fatalf("did not take the lock: %v", err)
+		}
+		return func() {
+			close(resume)
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	var onAssignment func()
+	reports := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/assignment" {
+			if onAssignment != nil {
+				onAssignment()
+			}
+			w.Write(b)
+			return
+		}
+		reports++
+		w.WriteHeader(204)
+	}))
+	defer server.Close()
+	client := deviceClient{server.URL, "test", server.Client()}
+	check := func(stage string) {
+		t.Helper()
+		if err := client.poll(t.Context(), ep); !errors.Is(err, deployment.ErrBusy) {
+			t.Fatalf("%s: expected busy, got %v", stage, err)
+		}
+		if reports != 0 {
+			t.Fatalf("%s: sent a report while busy", stage)
+		}
+	}
+
+	release := hold()
+	check("recovery")
+	release()
+
+	// The lock is taken after recovery, before reconciliation.
+	onAssignment = func() { release = hold() }
+	check("reconciliation")
+	release()
+}
+
+func TestPollReportsRecoveryFailure(t *testing.T) {
+	root := t.TempDir()
+	// A directory in place of the lock file fails recovery before any restore.
+	if err := os.Mkdir(filepath.Join(root, ".cmc-lock"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := deployment.Sign(deployment.Manifest{ID: "v1", Workspace: "test", Sequence: 1, Target: deployment.Target(), Files: map[string][]byte{"managed-settings.json": []byte("{}")}}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var statuses []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/assignment" {
+			w.Write(b)
+			return
+		}
+		var report struct{ Status string }
+		if err := json.NewDecoder(r.Body).Decode(&report); err != nil {
+			t.Error(err)
+		}
+		statuses = append(statuses, report.Status)
+		w.WriteHeader(204)
+	}))
+	defer server.Close()
+	client := deviceClient{server.URL, "test", server.Client()}
+	err = client.poll(t.Context(), deployment.Endpoint{Root: root, Workspace: "test", Public: pub})
+	if err == nil || errors.Is(err, deployment.ErrRestore) || errors.Is(err, deployment.ErrBusy) {
+		t.Fatalf("expected an ordinary recovery failure, got %v", err)
+	}
+	if len(statuses) != 1 || statuses[0] != "failed" {
+		t.Fatalf("reported %v", statuses)
+	}
+}

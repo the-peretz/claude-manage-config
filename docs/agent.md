@@ -35,7 +35,7 @@ Have an administrator provision a unique device using `POST /api/enroll` with th
 ./agent run -root demo-root -workspace local -public signing.pub -server https://config.example.org
 ```
 
-Use `poll` for one attempt or supervise `run` as a foreground process. Successful checks repeat every minute. Failed requests back off from one second to five minutes. The agent recovers interrupted changes under a local lock before contacting the server. A missing assignment or unavailable service leaves the last committed configuration in place. Drift is reported against the observed release before repair. If the service rejects the drift report, reconciliation stops until the next poll. Verified reports include lowercase SHA-256 hashes of the observed files. Reports exclude file contents.
+Use `poll` for one attempt or supervise `run` as a foreground process. Successful checks repeat every minute. Failed requests back off from one second to five minutes. The agent recovers interrupted changes under a local lock before contacting the server. Only one agent command can change or verify a root at a time. A poll that finds another command running sends no report and is retried. A missing assignment or unavailable service leaves the last committed configuration in place. Drift is reported against the observed release before repair. If the service rejects the drift report, reconciliation stops until the next poll. Verified reports include lowercase SHA-256 hashes of the observed files. Reports exclude file contents.
 
 Stop the service and remove its assignment before uninstalling. Otherwise a subsequent poll may reinstall the assigned release.
 

@@ -26,6 +26,7 @@ type Endpoint struct {
 var (
 	ErrDrift   = errors.New("managed files have changed")
 	ErrRestore = errors.New("could not restore previous files")
+	ErrBusy    = errors.New("another process holds the installation lock")
 )
 
 const stateName = ".cmc-state"
