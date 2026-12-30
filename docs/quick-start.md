@@ -40,7 +40,7 @@ Use `cmc submit examples/policy.yaml --target linux` with the [management API](a
 For a separate offline fleet, generate an independent signing key following the [agent guide](agent.md). Track the highest sequence you have used and increment it for each release. Never reuse a connected workspace key for offline signing.
 
 ```sh
-cmc package examples/managed.yaml --target linux --workspace isolated --sequence 1 --key /secure/offline.key >release.json
+cmc package examples/managed.yaml --target linux --workspace isolated --sequence 1 --key /secure/offline.key --out release.json
 ```
 
-The output contains executable policy content. Review all changes before signing. Store it outside public source control.
+Use `--out` instead of shell redirection, which in Windows PowerShell 5.1 stores the text as UTF-16 and makes the agent reject the package. The file is created for your account only on macOS and Linux. The output contains executable policy content. Review all changes before signing. Store it outside public source control.
