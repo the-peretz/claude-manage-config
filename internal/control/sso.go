@@ -3,11 +3,12 @@ package control
 import "net/http"
 
 func (s *Server) sso(w http.ResponseWriter, r *http.Request) {
-	d, ok := s.read(w, r)
-	if !ok {
+	x, err := s.currentAccess(r.Context())
+	if err != nil {
+		reject(w, 500, "cannot load workspace")
 		return
 	}
-	enabled := s.SSO != nil && s.selection(d).SSO
+	enabled := s.SSO != nil && x.sso
 	if r.Method == "GET" && r.URL.Path == "/api/sso/providers" {
 		providers := []string{}
 		if enabled {

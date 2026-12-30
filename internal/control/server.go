@@ -42,6 +42,9 @@ type Server struct {
 	clock             func() time.Time
 	// writes serializes every load-modify-save of this instance.
 	writes sync.Mutex
+	// index answers requests that need no document; indexing shares its rebuild.
+	index    atomic.Pointer[accessIndex]
+	indexing sync.Mutex
 	// Test seams: before the write lock is taken, and after the document that
 	// is about to be changed has been loaded.
 	beforeWrite, afterLoad func()
@@ -110,7 +113,6 @@ type Document struct {
 	State
 	Accounts map[string]auth.Account
 	Tokens   auth.Tokens
-	Drafts   []Revision
 }
 
 func (d *Document) Record(actor, action, id string) {
@@ -183,6 +185,7 @@ func (s *Server) save(ctx context.Context, d *Document, reviewChanged bool) erro
 			s.exporter(s.selection(d).Metrics).Record(event.Action)
 		}
 		d.sent = len(d.Audit)
+		s.publish(s.indexOf(d))
 	}
 	d.conflicted = errors.Is(err, storage.ErrConflict)
 	return err
@@ -229,23 +232,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	sso := strings.HasPrefix(r.URL.Path, "/api/sso/")
+	login := r.Method == "POST" && r.URL.Path == "/api/login"
+	device := r.URL.Path == "/api/assignment" || r.URL.Path == "/api/report"
+	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	// Refuse unknown credentials before receiving the body or reading the workspace.
+	if !sso && !login {
+		if !found {
+			reject(w, 401, "invalid credentials")
+			return
+		}
+		if !s.admit(w, r, token, device) {
+			return
+		}
+	}
 	// Receive the body first, so that a slow client never holds a loaded
 	// document or the write lock.
 	rewind := bufferBody(w, r)
-	if strings.HasPrefix(r.URL.Path, "/api/sso/") {
+	switch {
+	case sso:
 		s.sso(w, r)
 		return
-	}
-	if r.Method == "POST" && r.URL.Path == "/api/login" {
+	case login:
 		s.login(w, r, rewind)
 		return
-	}
-	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !found {
-		reject(w, 401, "invalid credentials")
-		return
-	}
-	if r.URL.Path == "/api/assignment" || r.URL.Path == "/api/report" {
+	case device:
 		s.device(w, r, token)
 		return
 	}
@@ -278,8 +289,9 @@ func (s *Server) read(w http.ResponseWriter, r *http.Request) (*Document, bool) 
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request, rewind func()) {
-	d, ok := s.read(w, r)
-	if !ok {
+	x, err := s.currentAccess(r.Context())
+	if err != nil {
+		reject(w, 500, "cannot load workspace")
 		return
 	}
 	var in struct{ Username, Password string }
@@ -287,7 +299,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, rewind func()) {
 		return
 	}
 	// The password check is slow by design, so it runs before the write lock.
-	checked := d.Accounts[in.Username]
+	checked := x.accounts[in.Username]
 	if len(checked.Roles) == 0 || !checked.Check(in.Password) {
 		reject(w, 401, "invalid credentials")
 		return
@@ -588,7 +600,6 @@ func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, tok
 			}{rev, len(s.SigningKey) == ed25519.PrivateKeySize})
 			return
 		}
-		d.Drafts = append(d.Drafts, rev)
 		d.Candidate = &rev
 		d.Record(c.Actor, "draft", rev.ID)
 	case "/api/integrations":

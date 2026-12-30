@@ -89,6 +89,17 @@ func (s *Store) Load(ctx context.Context, workspace string) (int64, []byte, erro
 	return version, data, err
 }
 
+// Version returns the storage generation without reading the document, or zero
+// for a missing workspace.
+func (s *Store) Version(ctx context.Context, workspace string) (int64, error) {
+	var version int64
+	err := s.db.QueryRowContext(ctx, "SELECT version FROM cmc_workspaces WHERE workspace=$1", workspace).Scan(&version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return version, err
+}
+
 func (s *Store) Save(ctx context.Context, workspace string, version int64, data []byte) error {
 	return s.SaveWithAlerts(ctx, workspace, version, data, nil, nil)
 }

@@ -428,6 +428,20 @@ func (d *Document) enroll(id, target string) (string, bool) {
 func (s *Server) device(w http.ResponseWriter, r *http.Request, token string) {
 	h := sha256.Sum256([]byte(token))
 	credential := hex.EncodeToString(h[:])
+	// A report is checked on the document that it changes.
+	if r.Method == "POST" && r.URL.Path == "/api/report" {
+		var report deviceReport
+		if !decode(w, r, &report) {
+			return
+		}
+		code, message := s.recordReport(r.Context(), credential, report)
+		if code != 200 {
+			reject(w, code, message)
+			return
+		}
+		respond(w, 200, map[string]bool{"ok": true})
+		return
+	}
 	d, ok := s.read(w, r)
 	if !ok {
 		return
@@ -446,20 +460,7 @@ func (s *Server) device(w http.ResponseWriter, r *http.Request, token string) {
 		w.Write(d.Packages[dev.Assigned])
 		return
 	}
-	if r.Method != "POST" || r.URL.Path != "/api/report" {
-		reject(w, 405, "wrong method")
-		return
-	}
-	var report deviceReport
-	if !decode(w, r, &report) {
-		return
-	}
-	code, message := s.recordReport(r.Context(), credential, report)
-	if code != 200 {
-		reject(w, code, message)
-		return
-	}
-	respond(w, 200, map[string]bool{"ok": true})
+	reject(w, 405, "wrong method")
 }
 
 type deviceReport struct {
