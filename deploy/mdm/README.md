@@ -2,7 +2,7 @@
 
 See the [MDM deployment guide](../../docs/mdm.md) for the support matrix, pilot setup and version-specific Intune detection.
 
-These adapters run one signed installation, verification or removal. They do not create a service or connect to a vendor API. Use a protected package directory and a dedicated, administrator-controlled managed root. Provision the target-native agent executable and signing.pub via a trusted channel. Deliver release.json separately. Never stage a signing private key. Keep the executable, public key and scripts available for removal.
+These adapters run one signed installation, verification or removal. They do not create a service or connect to a vendor API. Use a protected package directory and a dedicated, administrator-controlled managed root. Provision the target-native agent executable and signing.pub via a trusted channel. Deliver release.json separately. Never stage a signing private key. While [replacing the signing key](../../docs/agent.md#replace-the-signing-key), stage the old public key as previous.pub and remove it afterwards. Keep the executable, public key and scripts available for removal.
 
 ## Generic MDM and JumpCloud
 

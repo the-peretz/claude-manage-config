@@ -134,3 +134,64 @@ func TestPollRecoversBeforeNoAssignment(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPreviousKeyFlag(t *testing.T) {
+	dir := t.TempDir()
+	root := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	for _, name := range []string{"old", "other", "new"} {
+		if err := run([]string{"keygen", "-private", path(name + ".key"), "-public", path(name + ".pub")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	release := func(name string, sequence int64) []byte {
+		encoded, err := os.ReadFile(path(name + ".key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(encoded)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := deployment.Sign(deployment.Manifest{ID: name, Workspace: "test", Sequence: sequence, Target: deployment.Target(), Files: map[string][]byte{"managed-settings.json": []byte("{}")}}, ed25519.PrivateKey(key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path(name+".json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	release("old", 1)
+	assigned := release("new", 2)
+	invoke := func(command, public string, extra ...string) error {
+		args := []string{command, "-root", root, "-workspace", "test", "-public", path(public + ".pub")}
+		return run(append(args, extra...))
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	previous := []string{"-previous", path("other.pub"), "-previous", path("old.pub")}
+	must(invoke("install", "old", "-bundle", path("old.json")))
+	if invoke("verify", "new") == nil {
+		t.Fatal("verified without the previous key")
+	}
+	must(invoke("verify", "new", previous...))
+	must(invoke("uninstall", "new", previous...))
+	must(invoke("install", "old", "-bundle", path("old.json")))
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/assignment" {
+			w.Write(assigned)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	defer server.Close()
+	t.Setenv("CMC_DEVICE_TOKEN", "test")
+	must(invoke("poll", "new", append(previous, "-server", server.URL)...))
+	must(invoke("verify", "new"))
+}

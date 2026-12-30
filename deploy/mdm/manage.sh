@@ -11,4 +11,6 @@ case "$action" in
   verify|uninstall) set -- ;;
   *) exit 2 ;;
 esac
+# previous.pub is present only while the signing key is being replaced.
+if [ -f "$package/previous.pub" ]; then set -- "$@" -previous "$package/previous.pub"; fi
 exec "$package/agent" "$action" -root "$root" -workspace "$workspace" -public "$package/signing.pub" "$@"

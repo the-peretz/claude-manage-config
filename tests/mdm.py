@@ -25,11 +25,31 @@ with tempfile.TemporaryDirectory() as temp:
         run(stage / ("cli" + suffix), "package", repo / "examples/managed.yaml",
             "--target", target, "--workspace", "test", "--sequence", "1",
             "--key", "../signing.key", stdout=output)
-    for action in ["install", "verify", "uninstall"]:
+
+    def manage(action):
         if os.name == "nt":
             run("pwsh", "-NoProfile", "-File", "Manage.ps1", action, managed, "test")
         elif target == "macos":
             run("sh", "jamf.sh", "/", "machine", "user", stage, action, managed, "test")
         else:
             run("sh", "manage.sh", action, managed, "test")
+
+    for action in ["install", "verify", "uninstall"]:
+        manage(action)
+    assert not (managed / "managed-settings.json").exists()
+
+    # Replace the signing key while the record is still signed with the old one.
+    manage("install")
+    (stage / "signing.pub").rename(stage / "previous.pub")
+    run(stage / ("agent" + suffix), "keygen", "-private", "../new.key",
+        "-public", "signing.pub")
+    manage("verify")
+    with (stage / "release.json").open("wb") as output:
+        run(stage / ("cli" + suffix), "package", repo / "examples/managed.yaml",
+            "--target", target, "--workspace", "test", "--sequence", "2",
+            "--key", "../new.key", stdout=output)
+    manage("install")
+    (stage / "previous.pub").unlink()
+    manage("verify")
+    manage("uninstall")
     assert not (managed / "managed-settings.json").exists()

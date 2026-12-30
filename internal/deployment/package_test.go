@@ -203,3 +203,46 @@ func TestRestart(t *testing.T) {
 	must(t, ep.Verify())
 	check(t, filepath.Join(ep.Root, agentPath), "review")
 }
+
+func TestKeyRotation(t *testing.T) {
+	ep, m, oldKey := fixture(t)
+	oldRelease := signed(t, m, oldKey)
+	must(t, ep.Install(oldRelease))
+
+	pub, newKey, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	strict := ep
+	strict.Public = pub
+	rotated := strict
+	_, unrelated, err := ed25519.GenerateKey(nil)
+	must(t, err)
+	rotated.Previous = [][]byte{unrelated.Public().(ed25519.PublicKey), ep.Public}
+
+	next := m
+	next.ID, next.Sequence = "v3", 3
+	newRelease := signed(t, next, newKey)
+	if strict.Verify() == nil || strict.Uninstall() == nil || strict.Install(newRelease) == nil {
+		t.Fatal("trusted the old record without the previous key")
+	}
+	must(t, rotated.Verify())
+	if rotated.Install(signed(t, next, oldKey)) == nil || rotated.Install(oldRelease) == nil {
+		t.Fatal("accepted a new release signed with the previous key")
+	}
+
+	// The record stays signed with the old key after removal.
+	must(t, rotated.Uninstall())
+	if strict.Install(newRelease) == nil {
+		t.Fatal("trusted the removed record without the previous key")
+	}
+	older := m
+	older.ID, older.Sequence = "v1", 1
+	if rotated.Install(signed(t, older, newKey)) == nil {
+		t.Fatal("downgrade")
+	}
+	must(t, rotated.Install(newRelease))
+
+	// The previous key is no longer needed.
+	must(t, strict.Verify())
+	must(t, strict.Install(newRelease))
+	must(t, strict.Uninstall())
+}

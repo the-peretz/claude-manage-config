@@ -37,12 +37,17 @@ func run(args []string) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var ep deployment.Endpoint
 	var public, private, bundle, server string
+	var previous []string
 	fs.StringVar(&public, "public", "", "trusted public key file")
 	if cmd == "keygen" {
 		fs.StringVar(&private, "private", "", "new signing key file")
 	} else {
 		fs.StringVar(&ep.Root, "root", "", "trusted installation directory")
 		fs.StringVar(&ep.Workspace, "workspace", "", "workspace ID")
+		fs.Func("previous", "earlier public key file, used only to check the installed release (repeatable)", func(name string) error {
+			previous = append(previous, name)
+			return nil
+		})
 	}
 	switch cmd {
 	case "install":
@@ -68,13 +73,16 @@ func run(args []string) error {
 	if ep.Root == "" || ep.Workspace == "" {
 		return usage
 	}
-	key, err := os.ReadFile(public)
-	if err != nil {
+	var err error
+	if ep.Public, err = readPublicKey(public); err != nil {
 		return err
 	}
-	ep.Public, err = base64.StdEncoding.DecodeString(strings.TrimSpace(string(key)))
-	if err != nil || len(ep.Public) != ed25519.PublicKeySize {
-		return errors.New("invalid public key")
+	for _, name := range previous {
+		key, err := readPublicKey(name)
+		if err != nil {
+			return fmt.Errorf("previous key: %w", err)
+		}
+		ep.Previous = append(ep.Previous, key)
 	}
 	switch cmd {
 	case "verify":
@@ -125,6 +133,18 @@ func run(args []string) error {
 		case <-time.After(delay):
 		}
 	}
+}
+
+func readPublicKey(name string) ([]byte, error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return nil, errors.New("invalid public key")
+	}
+	return key, nil
 }
 
 func keygen(private, public string) error {

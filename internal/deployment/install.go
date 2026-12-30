@@ -17,7 +17,10 @@ import (
 type Endpoint struct {
 	Root, Workspace string
 	Public          []byte
-	rename          func(*os.Root, string, string) error
+	// Previous holds retired public keys. They only authenticate the release
+	// already recorded on disk; new releases must be signed with Public.
+	Previous [][]byte
+	rename   func(*os.Root, string, string) error
 }
 
 var (
@@ -149,7 +152,7 @@ func (e Endpoint) update(next *Manifest, bundle []byte, op operation, onDrift fu
 		if json.Unmarshal(stored.Content, &st) != nil || st.Originals == nil {
 			return errors.New("invalid installation state")
 		}
-		current, err = e.Authenticate(st.Bundle)
+		current, err = e.authenticateStored(st.Bundle)
 		if err != nil {
 			return err
 		}

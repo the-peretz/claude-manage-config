@@ -117,4 +117,10 @@ set -eu
 - **Remove** the install assignment and stop any polling first. Run the same wrapper with `uninstall` and the original root, workspace and key. Confirm that previous files were restored. Keep the sequence record. Do not delete the managed directory.
 - **If verification fails**, check the OS, workspace, trusted key, bundle and file permissions. Preserve any local edits and hidden recovery files. Removal refuses drift. After review, reinstalling the same signed bundle can repair drift. Follow the [recovery guide](agent.md#recovery) before retrying an interrupted operation.
 
+## Replace the signing key
+
+Follow the [key replacement steps](agent.md#replace-the-signing-key). In the staging directory, rename the old `signing.pub` to `previous.pub` and add the new `signing.pub`. `manage.sh` and `Manage.ps1` pass `previous.pub` to the agent when the file is present. Approve and stage a new release for each platform, because packages signed with the old key are rejected. Run install and verify, then delete `previous.pub` from the devices. Keep it until then, including for devices where the policy was removed.
+
+A custom detection script that calls the agent directly, such as the Intune example, also needs `-previous` with the old key file until the new release is installed.
+
 [Operator guides](index.md) · [Release verification](verification.md)

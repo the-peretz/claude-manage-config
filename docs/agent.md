@@ -39,6 +39,18 @@ Use `poll` for one attempt or supervise `run` as a foreground process. Successfu
 
 Stop the service and remove its assignment before uninstalling. Otherwise a subsequent poll may reinstall the assigned release.
 
+## Replace the signing key
+
+The agent checks the release recorded in `.cmc-state` before every operation, and that record stays signed with the old key until a release signed with the new key is installed. This applies after an uninstall too. Keep `.cmc-state` and give the agent the old public key as a previous key while you switch.
+
+1. Generate a new key pair with `agent keygen`, using new file names.
+2. Distribute the new public key to endpoints as `-public` and keep the old public key beside it as `-previous`. Add `-previous old.pub` to `install`, `verify`, `uninstall`, `poll` or `run`. Repeat the option if an endpoint may still record an even older key.
+3. Set `CMC_SIGNING_KEY` on the server to the new private key and restart it. Offline packaging uses the new key with `cmc package --key`.
+4. Approve a new release for each platform. Packages approved earlier stay signed with the old key and endpoints using the new key reject them.
+5. Once an endpoint has installed a release signed with the new key, remove `-previous` and the old public key.
+
+A previous key only authenticates the record already on disk. New packages must be signed with the current key, and sequence checks are unchanged. Between steps 2 and 4, an enrolled agent rejects the old assigned package and leaves its files as they are, without repairing drift or sending reports.
+
 ## Recovery
 
 The installer stages replacements and recovery copies on the destination volume. Each file is renamed separately. Readers can see mixed versions during an update. A protected `.cmc-state` file records ownership, original bytes, basic file modes and the signed release. Uninstall refuses drift, restores preexisting contents and removes only files introduced by the installer. It leaves directories, the sequence record and the operating system lock file in place. Preserve these records. Additional metadata such as ownership, ACLs and extended attributes requires separate backups.
