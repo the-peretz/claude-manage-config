@@ -68,7 +68,7 @@ Stop running CMC processes and back up your database before changing versions. F
 python3 scripts/install.py upgrade
 ```
 
-This rebuilds the current checkout. To upgrade from a package, append the same `--archive` or `--release` options used for installation. On Windows replace `python3` with `py -3` throughout. Each distinct build stays in `~/.claude-manage-config/versions` under a content hash. Reinstalling identical files reuses the existing build.
+This rebuilds the current checkout. To upgrade from a package, append the same `--archive` or `--release` options used for installation. On Windows replace `python3` with `py -3` throughout. Each distinct build stays in `~/.claude-manage-config/versions` under a content hash. Reinstalling identical files reuses the existing build. After an upgrade, reload the dashboard once, since a browser may still hold a page cached from an earlier build.
 
 ```sh
 python3 scripts/install.py rollback
