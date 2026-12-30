@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -27,13 +28,21 @@ func protectDatabase(dsn string) {
 	if path == ":memory:" {
 		return
 	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err == nil {
-		err = file.Close()
+	// An existing file is not opened, so one that is not writable only gets its
+	// mode tightened. Without O_EXCL, a dangling symlink's target is created.
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0600)
+		if err == nil {
+			err = file.Close()
+		}
+		if err != nil {
+			log.Printf("warning: cannot create a private database file: %v", err)
+			return
+		}
 	}
-	if err != nil && !errors.Is(err, fs.ErrExist) {
-		log.Printf("warning: cannot create a private database file: %v", err)
-		return
+	// SQLite names its journal files after the file that a symlink points to.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
 	}
 	for _, name := range []string{path, path + "-journal", path + "-wal", path + "-shm"} {
 		info, err := os.Stat(name)

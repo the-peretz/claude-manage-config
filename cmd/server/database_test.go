@@ -60,3 +60,32 @@ func TestProtectDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestProtectDatabaseThroughSymlink(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "real.db")
+	link := filepath.Join(t.TempDir(), "cmc.db")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	private := func(path string) {
+		t.Helper()
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+			t.Fatal(path, info.Mode())
+		}
+	}
+	protectDatabase(link)
+	private(target)
+	// Journal files sit beside the target of the link.
+	if err := os.WriteFile(target+"-wal", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target+"-wal", 0644); err != nil {
+		t.Fatal(err)
+	}
+	protectDatabase(link)
+	private(target + "-wal")
+}

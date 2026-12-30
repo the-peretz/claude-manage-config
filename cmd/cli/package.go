@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -75,8 +76,18 @@ func packagePolicy(args []string, out, diag io.Writer) int {
 }
 
 // replaceFile writes beside path and renames, so a failed run leaves no partial
-// file and keeps any earlier one.
+// file and keeps any earlier one. A symlink stays in place and its target is
+// replaced.
 func replaceFile(path string, data []byte) error {
+	// Devices and pipes must not be renamed over.
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		return errors.New("--out must be a regular file; omit it to write to standard output")
+	}
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if path, err = filepath.EvalSymlinks(path); err != nil {
+			return err
+		}
+	}
 	temp, err := os.CreateTemp(filepath.Dir(path), ".cmc-package-*")
 	if err != nil {
 		return err

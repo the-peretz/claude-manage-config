@@ -166,7 +166,7 @@ export default function NotificationRoutes({
                           {p.type === "webhook"
                             ? JSON.stringify({
                                 schema: "cmc.event.v1",
-                                eventId: config.label + "-42",
+                                eventId: config.label + "-42-1799136300",
                                 action: example,
                                 at: "2027-01-05T08:05:00Z",
                               })

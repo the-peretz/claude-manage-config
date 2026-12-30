@@ -71,3 +71,34 @@ func TestOfflinePackage(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestReplaceFileThroughSymlink(t *testing.T) {
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	target, link := filepath.Join(elsewhere, "release.json"), filepath.Join(dir, "current.json")
+	if err := os.WriteFile(target, []byte("earlier"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if err := replaceFile(link, []byte("later")); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("replaced the link", err)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "later" {
+		t.Fatal("target not replaced", string(data), err)
+	}
+}
+
+func TestReplaceFileRefusesDirectory(t *testing.T) {
+	dir := t.TempDir()
+	err := replaceFile(dir, []byte("data"))
+	if err == nil || err.Error() != "--out must be a regular file; omit it to write to standard output" {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatal("directory changed", err)
+	}
+}
