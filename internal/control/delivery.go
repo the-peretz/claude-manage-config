@@ -399,6 +399,7 @@ func (s *Server) RunRollouts(ctx context.Context) {
 }
 
 var deviceName = regexp.MustCompile("^[a-zA-Z0-9._-]{1,80}$")
+var revisionID = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (d *Document) revokeDevice(id string) bool {
 	for hash, name := range d.DeviceTokens {
@@ -493,14 +494,19 @@ func (s *Server) applyReport(ctx context.Context, d *Document, credential string
 	}
 	observed := report.ID
 	if report.Status == "drift" && report.Observed != "" {
-		if len(report.Observed) != 64 {
+		if !revisionID.MatchString(report.Observed) {
 			return 409, "invalid drift revision"
 		}
-		prev := d.revision(report.Observed)
-		if prev == nil || prev.Target != dev.Target || prev.Sequence > rev.Sequence {
+		// A restored database does not hold releases approved after its backup.
+		// Record the drift without one, so that the device can be repaired.
+		switch prev := d.revision(report.Observed); {
+		case prev == nil:
+			observed = ""
+		case prev.Target != dev.Target || prev.Sequence > rev.Sequence:
 			return 409, "invalid drift revision"
+		default:
+			observed = report.Observed
 		}
-		observed = report.Observed
 	}
 	now := s.now()
 	if dev.Status != report.Status || dev.Observed != observed {
