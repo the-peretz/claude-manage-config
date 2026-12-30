@@ -43,6 +43,9 @@ type Manager struct {
 
 var invalid = errors.New("invalid SSO configuration")
 
+// maxPending bounds the sign-in starts and exchange tickets held in memory.
+const maxPending = 4096
+
 func Load(path, workspace string) (*Manager, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -119,10 +122,28 @@ func (m *Manager) save(key string, f flow) bool {
 			delete(m.pending, id)
 		}
 	}
-	if len(m.pending) >= 4096 {
+	if len(m.pending) >= maxPending && !m.evictStart() {
 		return false
 	}
 	m.pending[key] = f
+	return true
+}
+
+// evictStart drops the oldest unfinished sign-in start, so that abandoned
+// starts cannot keep new ones out. Exchange tickets have no provider and are
+// kept, since their holders have already authenticated. The caller holds m.mu.
+func (m *Manager) evictStart() bool {
+	var oldest string
+	var expires time.Time
+	for id, item := range m.pending {
+		if item.provider != "" && (oldest == "" || item.expires.Before(expires)) {
+			oldest, expires = id, item.expires
+		}
+	}
+	if oldest == "" {
+		return false
+	}
+	delete(m.pending, oldest)
 	return true
 }
 

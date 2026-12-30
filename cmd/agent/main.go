@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -37,12 +38,17 @@ func run(args []string) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var ep deployment.Endpoint
 	var public, private, bundle, server string
+	var previous []string
 	fs.StringVar(&public, "public", "", "trusted public key file")
 	if cmd == "keygen" {
 		fs.StringVar(&private, "private", "", "new signing key file")
 	} else {
 		fs.StringVar(&ep.Root, "root", "", "trusted installation directory")
 		fs.StringVar(&ep.Workspace, "workspace", "", "workspace ID")
+		fs.Func("previous", "earlier public key file, used only to check the installed release (repeatable)", func(name string) error {
+			previous = append(previous, name)
+			return nil
+		})
 	}
 	switch cmd {
 	case "install":
@@ -68,13 +74,19 @@ func run(args []string) error {
 	if ep.Root == "" || ep.Workspace == "" {
 		return usage
 	}
-	key, err := os.ReadFile(public)
-	if err != nil {
+	var err error
+	if ep.Public, err = readPublicKey(public); err != nil {
 		return err
 	}
-	ep.Public, err = base64.StdEncoding.DecodeString(strings.TrimSpace(string(key)))
-	if err != nil || len(ep.Public) != ed25519.PublicKeySize {
-		return errors.New("invalid public key")
+	for _, name := range previous {
+		key, err := readPublicKey(name)
+		if err != nil {
+			return fmt.Errorf("previous key: %w", err)
+		}
+		ep.Previous = append(ep.Previous, key)
+	}
+	if warning := rootWarning(ep.Root); warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
 	}
 	switch cmd {
 	case "verify":
@@ -125,6 +137,27 @@ func run(args []string) error {
 		case <-time.After(delay):
 		}
 	}
+}
+
+func readPublicKey(name string) ([]byte, error) {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return nil, errors.New("invalid public key")
+	}
+	return key, nil
+}
+
+// The root belongs to the operator, so the agent warns and leaves its mode alone.
+func rootWarning(root string) string {
+	info, err := os.Stat(root)
+	if runtime.GOOS == "windows" || err != nil || info.Mode()&0001 != 0 {
+		return ""
+	}
+	return fmt.Sprintf("warning: other users cannot enter %s, so they cannot read the managed files", root)
 }
 
 func keygen(private, public string) error {
@@ -193,6 +226,11 @@ func (c deviceClient) request(ctx context.Context, method, path string, b []byte
 
 func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 	recoveryErr := ep.Recover()
+	// A concurrent agent command is not a device failure. Report nothing and
+	// let the caller try again.
+	if errors.Is(recoveryErr, deployment.ErrBusy) {
+		return recoveryErr
+	}
 	b, err := c.request(ctx, http.MethodGet, "/api/assignment", nil)
 	if err != nil || b == nil {
 		return errors.Join(recoveryErr, err)
@@ -216,8 +254,14 @@ func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 		_, err = c.request(ctx, http.MethodPost, "/api/report", body)
 		return err
 	}
+	failure := func(err error) string {
+		if errors.Is(err, deployment.ErrRestore) {
+			return "restore_failed"
+		}
+		return "failed"
+	}
 	if recoveryErr != nil {
-		return errors.Join(recoveryErr, report("restore_failed", "", nil))
+		return errors.Join(recoveryErr, report(failure(recoveryErr), "", nil))
 	}
 	var driftErr error
 	hashes, err := ep.Reconcile(b, func(observed string) error {
@@ -227,12 +271,13 @@ func (c deviceClient) poll(ctx context.Context, ep deployment.Endpoint) error {
 	if driftErr != nil {
 		return driftErr
 	}
+	if errors.Is(err, deployment.ErrBusy) {
+		return err
+	}
 
 	status := "verified"
-	if errors.Is(err, deployment.ErrRestore) {
-		status = "restore_failed"
-	} else if err != nil {
-		status = "failed"
+	if err != nil {
+		status = failure(err)
 	}
 	return errors.Join(err, report(status, "", hashes))
 }

@@ -11,7 +11,7 @@ Build the dashboard with `npm ci` and `npm run build` from `web`. From the repos
 | CMC_USERNAME | admin | Initial local account with every role |
 | CMC_PASSWORD | unset | Initial nonblank password of up to 72 bytes |
 
-Use a long unique bootstrap password. Remove it from the environment after provisioning. Changing bootstrap variables does not update existing accounts. Changing the workspace key selects a separate workspace and may initialize a new one. Back up the database before upgrades. Startup runs schema migrations automatically. Use an account with permission to create tables in the selected schema. Restrict access to database files and backups. They include policy source, password hashes, credential hashes and audit history.
+Use a long unique bootstrap password. Remove it from the environment after provisioning. Changing bootstrap variables does not update existing accounts. Changing the workspace key selects a separate workspace and may initialize a new one. Back up the database before upgrades. Startup runs schema migrations automatically. Use an account with permission to create tables in the selected schema. On macOS and Linux the server creates a SQLite database with mode 0600 and tightens an existing one, logging a warning if it cannot. A `file:` URI is used as configured. Restrict access to database files and backups. They include policy source, password hashes, credential hashes and audit history.
 
 ## Authorization
 

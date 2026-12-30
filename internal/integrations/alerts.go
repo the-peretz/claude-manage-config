@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -115,7 +116,8 @@ type attachment struct {
 
 func (d *Destination) payload(action string, seq, occurred int64) (any, string) {
 	if d.provider == "webhook" {
-		id := fmt.Sprintf("%s-%d", d.label, seq)
+		// A restored database can reuse audit sequences, so include the event time.
+		id := fmt.Sprintf("%s-%d-%d", d.label, seq, occurred)
 		return struct {
 			Schema string    `json:"schema"`
 			ID     string    `json:"eventId"`
@@ -168,7 +170,10 @@ func (d *Destination) Send(ctx context.Context, action string, seq, occurred int
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &e) && e.Timeout() {
 			return Delivery{Failure: "timeout", Retry: true}
 		}
-		return Delivery{Failure: "transport"}
+		// A blocked address or an untrusted certificate needs operator action.
+		// Other connection and name resolution failures can clear on their own.
+		var certificate *tls.CertificateVerificationError
+		return Delivery{Failure: "transport", Retry: !errors.Is(err, invalidDestination) && !errors.As(err, &certificate)}
 	}
 	res.Body.Close()
 	switch code := res.StatusCode; {

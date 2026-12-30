@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -51,7 +53,7 @@ func TestAlertPayload(t *testing.T) {
 						t.Error(string(raw))
 					}
 				case "webhook":
-					if auth != "Bearer secret" || key != "operations-42" || string(raw) != `{"schema":"cmc.event.v1","eventId":"operations-42","action":"paused","at":"1970-01-01T00:00:01Z"}` {
+					if auth != "Bearer secret" || key != "operations-42-1" || string(raw) != `{"schema":"cmc.event.v1","eventId":"operations-42-1","action":"paused","at":"1970-01-01T00:00:01Z"}` {
 						t.Error("wrong webhook payload or headers")
 					}
 				}
@@ -97,5 +99,73 @@ func TestAlertPayload(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+type failingTransport struct{ err error }
+
+func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+
+func TestAlertTransportFailures(t *testing.T) {
+	refused, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused.Close()
+	reset, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reset.Close()
+	go func() {
+		for {
+			conn, err := reset.Accept()
+			if err != nil {
+				return
+			}
+			conn.Read(make([]byte, 1))
+			conn.(*net.TCPConn).SetLinger(0)
+			conn.Close()
+		}
+	}()
+	untrusted := httptest.NewUnstartedServer(http.NotFoundHandler())
+	untrusted.Config.ErrorLog = log.New(io.Discard, "", 0)
+	untrusted.StartTLS()
+	defer untrusted.Close()
+	for _, tc := range []struct {
+		name, endpoint string
+		transport      http.RoundTripper // nil keeps the guarded transport
+		retry          bool
+	}{
+		{"refused", "https://" + refused.Addr().String(), &http.Transport{}, true},
+		{"reset", "https://" + reset.Addr().String(), &http.Transport{}, true},
+		{"temporary DNS", "https://example.org", failingTransport{&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "server misbehaving", IsTemporary: true}}}, true},
+		{"blocked address", "https://localhost:443", nil, false},
+		{"untrusted certificate", untrusted.URL, &http.Transport{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := NewDestination("slack", "ops", "https://example.org", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.endpoint = tc.endpoint
+			if tc.transport != nil {
+				d.transport = tc.transport
+			}
+			want := Delivery{Failure: "transport", Retry: tc.retry}
+			if got := d.Send(context.Background(), "paused", 42, 1); got != want {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestAlertEventID(t *testing.T) {
+	d := &Destination{provider: "webhook", label: "operations"}
+	_, first := d.payload("paused", 2, 100)
+	_, retry := d.payload("paused", 2, 100)
+	_, restored := d.payload("failed", 2, 200)
+	if first != "operations-2-100" || retry != first || restored == first {
+		t.Fatal(first, retry, restored)
 	}
 }

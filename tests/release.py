@@ -14,6 +14,9 @@ digest = hashlib.sha256(archive.read_bytes()).hexdigest()
 assert archive.with_suffix(".zip.sha256").read_text() == f"{digest}  {archive.name}\n"
 with zipfile.ZipFile(archive) as z:
     assert z.testzip() is None
+    # One commit date for every entry, not the ZIP default of 1980.
+    dates = {info.date_time for info in z.infolist()}
+    assert len(dates) == 1 and min(dates) > (1980, 1, 1, 0, 0, 0)
     names = z.namelist()
     assert len(set(names)) == len(names)
     assert all(".." not in Path(n).parts and not n.startswith("/") for n in names)
