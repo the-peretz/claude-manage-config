@@ -41,6 +41,12 @@ func contract(t *testing.T, dsn string) {
 	if v, _, err := b.Load(ctx, key+"other"); err != nil || v != 0 {
 		t.Fatal(v, err)
 	}
+	if v, err := b.Version(ctx, key); err != nil || v != 1 {
+		t.Fatal(v, err)
+	}
+	if v, err := b.Version(ctx, key+"other"); err != nil || v != 0 {
+		t.Fatal(v, err)
+	}
 	if err := b.Save(ctx, key, 0, []byte("dup")); !errors.Is(err, ErrConflict) {
 		t.Fatal(err)
 	}

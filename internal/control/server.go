@@ -2,6 +2,7 @@
 package control
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -39,18 +40,27 @@ type Server struct {
 	Destinations      map[string]*integrations.Destination
 	lastCheck         atomic.Pointer[schedulerCheck]
 	clock             func() time.Time
-	reports           sync.Mutex
-	GitProfiles       map[string]GitVerifier
-	MetricProfiles    map[string]*telemetry.Exporter
-	SSO               *identity.Manager
-	Metrics           *telemetry.Exporter
-	SigningKey        ed25519.PrivateKey
-	Store             *storage.Store
-	Workspace         string
-	Git               GitVerifier
-	Web               http.Handler
+	// writes serializes every load-modify-save of this instance.
+	writes sync.Mutex
+	// index answers requests that need no document; indexing shares its rebuild.
+	index    atomic.Pointer[accessIndex]
+	indexing sync.Mutex
+	// Test seams: before the write lock is taken, and after the document that
+	// is about to be changed has been loaded.
+	beforeWrite, afterLoad func()
+	GitProfiles            map[string]GitVerifier
+	MetricProfiles         map[string]*telemetry.Exporter
+	SSO                    *identity.Manager
+	Metrics                *telemetry.Exporter
+	SigningKey             ed25519.PrivateKey
+	Store                  *storage.Store
+	Workspace              string
+	Git                    GitVerifier
+	Web                    http.Handler
 	// PrepareRelease may stage signed delivery data before the approval commits.
 	// It must not publish anything before the workspace transaction succeeds.
+	// It is called again for the same revision if that transaction loses against
+	// another server instance and the approval is retried.
 	PrepareRelease func(context.Context, *Document, Revision) error
 }
 
@@ -93,6 +103,7 @@ type Document struct {
 	// Generation tracks every SQL write, including routine reports.
 	Generation   int64 `json:"generation,omitempty"`
 	sent         int
+	conflicted   bool                // the last save lost against another writer
 	Routes       []notificationRoute `json:"notificationRoutes,omitempty"`
 	removed      []storage.RemovedRoute
 	Selected     *Selection `json:"selected,omitempty"`
@@ -102,7 +113,6 @@ type Document struct {
 	State
 	Accounts map[string]auth.Account
 	Tokens   auth.Tokens
-	Drafts   []Revision
 }
 
 func (d *Document) Record(actor, action, id string) {
@@ -175,7 +185,9 @@ func (s *Server) save(ctx context.Context, d *Document, reviewChanged bool) erro
 			s.exporter(s.selection(d).Metrics).Record(event.Action)
 		}
 		d.sent = len(d.Audit)
+		s.publish(s.indexOf(d))
 	}
+	d.conflicted = errors.Is(err, storage.ErrConflict)
 	return err
 }
 
@@ -225,36 +237,176 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	ctx := r.Context()
-	d, err := s.Load(ctx)
+	sso := strings.HasPrefix(r.URL.Path, "/api/sso/")
+	login := r.Method == "POST" && r.URL.Path == "/api/login"
+	device := r.URL.Path == "/api/assignment" || r.URL.Path == "/api/report"
+	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	// Refuse unknown credentials before receiving the body or reading the workspace.
+	if !sso && !login {
+		if !found {
+			reject(w, 401, "invalid credentials")
+			return
+		}
+		if !s.admit(w, r, token, device) {
+			return
+		}
+	}
+	// Receive the body first, so that a slow client never holds a loaded
+	// document or the write lock.
+	rewind := bufferBody(w, r)
+	switch {
+	case sso:
+		s.sso(w, r)
+		return
+	case login:
+		s.login(w, r, rewind)
+		return
+	case device:
+		s.device(w, r, token)
+		return
+	}
+	// A preview is a POST that changes nothing.
+	if r.Method != "POST" || r.URL.Path == "/api/preview" {
+		if d, ok := s.read(w, r); ok {
+			s.member(w, r, d, token, "", nil)
+		}
+		return
+	}
+	var merged string
+	if r.URL.Path == "/api/approve" {
+		var ok bool
+		if merged, ok = s.verifyMerge(w, r, token); !ok {
+			return
+		}
+	}
+	var hashed *newAccount
+	if r.URL.Path == "/api/accounts" {
+		var ok bool
+		if hashed, ok = s.hashPassword(w, r, token); !ok {
+			return
+		}
+	}
+	s.apply(w, r, rewind, func(w http.ResponseWriter, d *Document) {
+		s.member(w, r, d, token, merged, hashed)
+	})
+}
+
+func (s *Server) read(w http.ResponseWriter, r *http.Request) (*Document, bool) {
+	d, err := s.Load(r.Context())
+	if err != nil {
+		reject(w, 500, "cannot load workspace")
+		return nil, false
+	}
+	return d, true
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request, rewind func()) {
+	x, err := s.currentAccess(r.Context())
 	if err != nil {
 		reject(w, 500, "cannot load workspace")
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/api/sso/") {
-		s.sso(w, r, d)
+	var in struct{ Username, Password string }
+	if !decode(w, r, &in) {
 		return
 	}
-	if r.Method == "POST" && r.URL.Path == "/api/login" {
-		var in struct{ Username, Password string }
-		if !decode(w, r, &in) {
-			return
-		}
+	// The password check is slow by design, so it runs before the write lock.
+	checked := x.accounts[in.Username]
+	if !checked.Check(in.Password) {
+		reject(w, 401, "invalid credentials")
+		return
+	}
+	s.apply(w, r, rewind, func(w http.ResponseWriter, d *Document) {
 		account := d.Accounts[in.Username]
-		if len(account.Roles) == 0 || !account.Check(in.Password) {
+		if len(account.Roles) == 0 || !bytes.Equal(account.Password, checked.Password) {
 			reject(w, 401, "invalid credentials")
 			return
 		}
 		s.session(w, r, d, in.Username, account.Roles)
-		return
-	}
-	token, found := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if found && (r.URL.Path == "/api/assignment" || r.URL.Path == "/api/report") {
-		s.device(w, r, d, token)
-		return
+	})
+}
+
+type changeRequest struct {
+	Integrations                               *Selection
+	Version                                    int64
+	YAML, Target, ID, Mode, Username, Password string
+	ReplaceActiveID                            string `json:"replaceActiveId"`
+	PR                                         int
+	Roles                                      []string
+	Rollout                                    json.RawMessage
+}
+
+// verifyMerge asks the Git provider about a candidate before the write lock is
+// taken. It returns the verified revision ID, or an empty string when there is
+// nothing to verify. All other rejections are left to member, which repeats
+// every check on the document that will be changed.
+func (s *Server) verifyMerge(w http.ResponseWriter, r *http.Request, token string) (string, bool) {
+	d, ok := s.read(w, r)
+	if !ok {
+		return "", false
 	}
 	c, ok := d.Tokens.Authenticate(token, time.Now())
-	if !found || !ok {
+	if !ok || !c.Has("approver") {
+		return "", true
+	}
+	var in changeRequest
+	if !decode(w, r, &in) {
+		return "", false
+	}
+	rev := d.Candidate
+	if in.Version != d.Version || d.Mode != "git" || rev == nil || rev.ID != in.ID || rev.Mode != d.Mode || in.PR < 1 {
+		return "", true
+	}
+	verifier := s.verifier(s.selection(d).Git)
+	if verifier == nil {
+		return "", true
+	}
+	id, err := verifier.Verify(r.Context(), d.Workspace, in.PR, rev.ID)
+	if err != nil || id != rev.ID {
+		reject(w, 403, "cannot verify merge")
+		return "", false
+	}
+	return id, true
+}
+
+type newAccount struct {
+	account auth.Account
+	err     error
+}
+
+var localAccount = auth.Local
+
+// hashPassword does the slow part of creating an account before the write lock
+// is taken, and only for an owner. It returns nil when there is nothing to hash.
+// All rejections of the request are left to member, which makes every check on
+// the document that will be changed.
+func (s *Server) hashPassword(w http.ResponseWriter, r *http.Request, token string) (*newAccount, bool) {
+	d, ok := s.read(w, r)
+	if !ok {
+		return nil, false
+	}
+	c, ok := d.Tokens.Authenticate(token, time.Now())
+	if !ok || !c.Has("owner") {
+		return nil, true
+	}
+	var in changeRequest
+	discard := &response{header: http.Header{}}
+	if !decode(discard, r, &in) || len(in.Roles) == 0 || !validRoles(in.Roles) || !validLogin(in.Username, in.Password) {
+		return nil, true
+	}
+	account, err := localAccount(in.Password, in.Roles)
+	return &newAccount{account, err}, true
+}
+
+func validLogin(username, password string) bool {
+	return !strings.HasPrefix(username, "service/") && strings.TrimSpace(username) != "" && strings.TrimSpace(password) != ""
+}
+
+// member serves a request made with a session or service token.
+func (s *Server) member(w http.ResponseWriter, r *http.Request, d *Document, token, merged string, hashed *newAccount) {
+	ctx := r.Context()
+	c, ok := d.Tokens.Authenticate(token, time.Now())
+	if !ok {
 		reject(w, 401, "invalid credentials")
 		return
 	}
@@ -384,15 +536,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	var in struct {
-		Integrations                               *Selection
-		Version                                    int64
-		YAML, Target, ID, Mode, Username, Password string
-		ReplaceActiveID                            string `json:"replaceActiveId"`
-		PR                                         int
-		Roles                                      []string
-		Rollout                                    json.RawMessage
-	}
+	var in changeRequest
 	if !decode(w, r, &in) {
 		return
 	}
@@ -501,7 +645,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}{rev, len(s.SigningKey) == ed25519.PrivateKeySize})
 			return
 		}
-		d.Drafts = append(d.Drafts, rev)
 		d.Candidate = &rev
 		d.Record(c.Actor, "draft", rev.ID)
 	case "/api/integrations":
@@ -554,27 +697,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				reject(w, 403, "verified merge required")
 				return
 			}
-			id, err := verifier.Verify(ctx, d.Workspace, in.PR, rev.ID)
-			if err != nil || id != rev.ID {
-				reject(w, 403, "cannot verify merge")
-				return
-			}
-			// Verification may take several heartbeats. Preserve their observations,
-			// but reject any intervening review or authorization change.
-			latest, err := s.Load(ctx)
-			if err != nil {
-				reject(w, 500, "cannot load workspace")
-				return
-			}
-			if latest.Version != in.Version || latest.Mode != "git" || latest.Candidate == nil || latest.Candidate.Mode != "git" || latest.Candidate.ID != rev.ID {
+			// Verification ran before this document was loaded. The checks
+			// above reject any intervening review or authorization change.
+			if merged != rev.ID {
 				reject(w, 409, "workspace changed, reload before submitting")
 				return
 			}
-			if _, ok := latest.Tokens.Authenticate(token, time.Now()); !ok {
-				reject(w, 401, "invalid credentials")
-				return
-			}
-			d = latest
 			rev.PR = in.PR
 		} else if d.Mode != "dashboard" || in.PR != 0 {
 			reject(w, 400, "invalid approval route")
@@ -647,7 +775,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		if strings.HasPrefix(in.Username, "service/") || strings.TrimSpace(in.Username) == "" || strings.TrimSpace(in.Password) == "" {
+		if !validLogin(in.Username, in.Password) {
 			reject(w, 400, "username and password required")
 			return
 		}
@@ -655,12 +783,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			reject(w, 409, "account exists")
 			return
 		}
-		acct, err := auth.Local(in.Password, in.Roles)
-		if err != nil {
+		// The hash was made before the lock was taken. It is missing only if
+		// the caller was not yet an owner at that time.
+		if hashed == nil {
+			reject(w, 409, "workspace changed, reload before submitting")
+			return
+		}
+		if hashed.err != nil {
 			reject(w, 400, "invalid password")
 			return
 		}
-		d.Accounts[in.Username] = acct
+		d.Accounts[in.Username] = hashed.account
 		d.Record(c.Actor, "create account", in.Username)
 	case "/api/revoke":
 		if !c.Has("owner") && in.ID != c.ID {

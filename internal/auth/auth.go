@@ -22,8 +22,25 @@ func Local(password string, roles []string) (Account, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return Account{hash, roles}, err
 }
+
+// decoy is the hash of a random value that was discarded, at the cost Local uses.
+var decoy = []byte("$2a$10$.36AuPDRqAX9unTvCAMJ..T.WaXfcaOjkfeuxC7VF0cjjmXFT.E56")
+
+var compare = bcrypt.CompareHashAndPassword
+
+// Check reports whether password signs in to this account. A missing account
+// (the zero value) or a disabled one is compared with decoy, so that the answer
+// takes the same work as a wrong password.
 func (a Account) Check(password string) bool {
-	return len(password) <= 72 && bcrypt.CompareHashAndPassword(a.Password, []byte(password)) == nil
+	if len(password) > 72 {
+		return false
+	}
+	hash, enabled := a.Password, len(a.Roles) > 0 && len(a.Password) > 0
+	if !enabled {
+		hash = decoy
+	}
+	matched := compare(hash, []byte(password)) == nil
+	return matched && enabled
 }
 
 type Credential struct {

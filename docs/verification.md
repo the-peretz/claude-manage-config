@@ -28,7 +28,7 @@ Local development evidence from 27 December 2026. This is a development preview.
 
 ## Upgrade and concurrency rehearsal
 
-The upgrade test used development snapshot 3a08f80 and a cold SQLite backup with its signing key. Both a previously upgraded endpoint and an older endpoint accepted the higher-numbered recovery package under the original public key. A Go race-detector test with 500 revisions and 24 device reports, two in flight at once, completed without initial conflicts on a single server. Multiple server instances and administration writes can still produce HTTP 409.
+The upgrade test used development snapshot 3a08f80 and a cold SQLite backup with its signing key. Both a previously upgraded endpoint and an older endpoint accepted the higher-numbered recovery package under the original public key. A Go race-detector test with 500 revisions and 24 device reports, two in flight at once, completed without initial conflicts on a single server. Each instance applies its writes one at a time and retries a save that loses against another instance. Administrative requests that name an outdated version, and writes that lose every attempt, still return HTTP 409.
 
 ## Distribution checks
 

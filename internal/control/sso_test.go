@@ -161,6 +161,20 @@ func TestSAML(t *testing.T) {
 				s.ServeHTTP(w, post)
 				return w
 			}
+			if tc == "ok" {
+				// Another instance writes first: the exchange is retried and the
+				// single-use ticket is still honoured.
+				s.afterLoad = func() {
+					s.afterLoad = nil
+					d, err := s.Load(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := s.Save(t.Context(), d); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			w := exchange()
 			if tc == "orphan" {
 				if w.Code != 401 {
