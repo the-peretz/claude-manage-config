@@ -33,6 +33,7 @@ func main() {
 		if err := os.MkdirAll(filepath.Dir(dsn), 0700); err != nil {
 			log.Fatal("cannot create data directory")
 		}
+		protectDatabase(dsn)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

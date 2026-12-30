@@ -252,6 +252,10 @@ def main():
     require(WINDOWS or os.geteuid() != 0, "Run as your normal user, without sudo")
     for path in (HOME, HOME / "bin", VERSIONS, HOME / "data"):
         plain(path).mkdir(mode=0o700, exist_ok=True)
+    # mkdir leaves the mode of an existing directory unchanged.
+    if not WINDOWS:
+        for path in (HOME, HOME / "data"):
+            path.chmod(0o700)
     lock = HOME / ".install-lock"
     lock.mkdir(mode=0o700)
     try:
