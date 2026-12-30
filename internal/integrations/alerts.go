@@ -116,7 +116,8 @@ type attachment struct {
 
 func (d *Destination) payload(action string, seq, occurred int64) (any, string) {
 	if d.provider == "webhook" {
-		id := fmt.Sprintf("%s-%d", d.label, seq)
+		// A restored database can reuse audit sequences, so include the event time.
+		id := fmt.Sprintf("%s-%d-%d", d.label, seq, occurred)
 		return struct {
 			Schema string    `json:"schema"`
 			ID     string    `json:"eventId"`

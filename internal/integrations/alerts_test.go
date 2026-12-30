@@ -53,7 +53,7 @@ func TestAlertPayload(t *testing.T) {
 						t.Error(string(raw))
 					}
 				case "webhook":
-					if auth != "Bearer secret" || key != "operations-42" || string(raw) != `{"schema":"cmc.event.v1","eventId":"operations-42","action":"paused","at":"1970-01-01T00:00:01Z"}` {
+					if auth != "Bearer secret" || key != "operations-42-1" || string(raw) != `{"schema":"cmc.event.v1","eventId":"operations-42-1","action":"paused","at":"1970-01-01T00:00:01Z"}` {
 						t.Error("wrong webhook payload or headers")
 					}
 				}
@@ -157,5 +157,15 @@ func TestAlertTransportFailures(t *testing.T) {
 				t.Fatal(got)
 			}
 		})
+	}
+}
+
+func TestAlertEventID(t *testing.T) {
+	d := &Destination{provider: "webhook", label: "operations"}
+	_, first := d.payload("paused", 2, 100)
+	_, retry := d.payload("paused", 2, 100)
+	_, restored := d.payload("failed", 2, 200)
+	if first != "operations-2-100" || retry != first || restored == first {
+		t.Fatal(first, retry, restored)
 	}
 }
