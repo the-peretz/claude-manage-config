@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 )
 
@@ -70,8 +71,35 @@ func read(root *os.Root, path string, max int64) (*snapshot, error) {
 	return &snapshot{b, info.Mode().Perm()}, nil
 }
 
+var agentPaths = []string{".claude", ".claude/agents"}
+
+// Claude Code reads managed files as an ordinary user, so other users need
+// read access to files and read and search access to directories. Windows
+// access is controlled by ACLs, not by these mode bits.
+func hidden(info os.FileMode, need os.FileMode) bool {
+	return runtime.GOOS != "windows" && info&need != need
+}
+
+func hiddenAgentDir(root *os.Root) (string, error) {
+	for _, p := range agentPaths {
+		info, err := root.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if hidden(info.Mode(), 0005) {
+			return p, nil
+		}
+	}
+	return "", nil
+}
+
+// With create set, missing directories are added and existing ones are made
+// accessible to other users.
 func agentDirs(root *os.Root, create bool) error {
-	for _, p := range []string{".claude", ".claude/agents"} {
+	for _, p := range agentPaths {
 		info, err := root.Lstat(p)
 		if errors.Is(err, os.ErrNotExist) {
 			if !create {
@@ -80,6 +108,12 @@ func agentDirs(root *os.Root, create bool) error {
 			if err = root.Mkdir(p, 0755); err != nil {
 				return err
 			}
+			// Set the mode again because the umask applies to Mkdir.
+			if runtime.GOOS != "windows" {
+				if err = root.Chmod(p, 0755); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if err != nil {
@@ -87,6 +121,12 @@ func agentDirs(root *os.Root, create bool) error {
 		}
 		if !info.IsDir() {
 			return errors.New("unsafe agent directory")
+		}
+		if create && hidden(info.Mode(), 0005) {
+			keep := info.Mode() & (os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky)
+			if err = root.Chmod(p, keep|0055); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -193,7 +233,14 @@ func (e Endpoint) update(next *Manifest, bundle []byte, op operation, onDrift fu
 	}
 	before := map[string]*snapshot{}
 	after := map[string]*snapshot{}
-	drift := false
+	// Changed content blocks removal. A path that other users cannot read is
+	// drift that install repairs, but it does not put any local edit at risk.
+	changed, unreadable := false, ""
+	if len(current.Files) > 1 {
+		if unreadable, err = hiddenAgentDir(root); err != nil {
+			return err
+		}
+	}
 	for p, expected := range current.Files {
 		actual, err := read(root, p, MaxBundle)
 		if err != nil {
@@ -201,21 +248,25 @@ func (e Endpoint) update(next *Manifest, bundle []byte, op operation, onDrift fu
 		}
 		before[p] = actual
 		if actual == nil || !bytes.Equal(actual.Content, expected) {
-			drift = true
+			changed = true
+		} else if hidden(actual.Mode, 0004) {
+			unreadable = p
 		}
 		if next == nil || next.Files[p] == nil {
 			after[p] = st.Originals[p]
 			delete(st.Originals, p)
 		}
 	}
-	if drift {
-		if next == nil {
-			return ErrDrift
-		}
-		if onDrift != nil {
-			if err = onDrift(current.ID); err != nil {
-				return err
-			}
+	if changed && next == nil {
+		return ErrDrift
+	}
+	if unreadable != "" && op == verify {
+		return fmt.Errorf("%w: other users cannot read %s", ErrDrift, unreadable)
+	}
+	drift := changed || unreadable != ""
+	if drift && next != nil && onDrift != nil {
+		if err = onDrift(current.ID); err != nil {
+			return err
 		}
 	}
 	if next == nil && !remove {

@@ -53,3 +53,33 @@ with tempfile.TemporaryDirectory() as temp:
     manage("verify")
     manage("uninstall")
     assert not (managed / "managed-settings.json").exists()
+
+    if os.name != "nt":
+        def wrapper(action, root):
+            return subprocess.run(["sh", "manage.sh", action, root, "test"], cwd=stage,
+                                  umask=0o027, capture_output=True, text=True, timeout=120)
+
+        def mode(path):
+            return path.stat().st_mode & 0o777
+
+        nested = Path(temp) / "new parent" / "managed"
+        assert wrapper("install", nested).returncode == 0
+        for directory in [nested.parent, nested, nested / ".claude", nested / ".claude/agents"]:
+            assert mode(directory) == 0o755, (directory, oct(mode(directory)))
+        assert mode(nested / "managed-settings.json") == 0o644
+        assert wrapper("verify", nested).returncode == 0
+
+        nested.chmod(0o750)
+        for action in ["install", "verify"]:
+            result = wrapper(action, nested)
+            assert result.returncode != 0 and "chmod o+rx" in result.stderr, result
+        assert mode(nested) == 0o750
+        assert wrapper("uninstall", nested).returncode == 0
+        assert not (nested / "managed-settings.json").exists()
+
+        existing = Path(temp) / "existing"
+        existing.mkdir()
+        existing.chmod(0o750)
+        result = wrapper("install", existing)
+        assert result.returncode != 0 and "chmod o+rx" in result.stderr, result
+        assert mode(existing) == 0o750 and not (existing / "managed-settings.json").exists()

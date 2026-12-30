@@ -17,8 +17,10 @@ An administrator can download the exact signed response from `GET /api/package?i
 
 Use an existing local directory under exclusive administrative control. Protect the entire tree from untrusted writers, including on Windows through directory ACLs. The example uses a disposable root. Choose a location appropriate for the consuming software when deploying. Verification checks files on disk and cannot establish whether a client loaded them.
 
+On macOS and Linux, the software that consumes the policy reads it as an ordinary user. The agent creates `.claude` and `.claude/agents` with mode 0755 and files with mode 0644, whatever the umask is. A managed file or agent directory that other users cannot read counts as drift. `verify` reports it, and installing the same release or polling repairs it. Permissions alone do not block `uninstall`, which restores preexisting files with their saved modes. The root directory and its parents belong to you. The agent leaves their modes unchanged and warns when other users cannot enter the root. On Windows these checks do not apply. Review ACLs separately.
+
 ```sh
-mkdir -m 700 demo-root
+mkdir -m 755 demo-root
 ./agent install -root demo-root -workspace local -public signing.pub -bundle release.json
 ./agent verify -root demo-root -workspace local -public signing.pub
 ./agent uninstall -root demo-root -workspace local -public signing.pub
@@ -53,7 +55,7 @@ A previous key only authenticates the record already on disk. New packages must 
 
 ## Recovery
 
-The installer stages replacements and recovery copies on the destination volume. Each file is renamed separately. Readers can see mixed versions during an update. A protected `.cmc-state` file records ownership, original bytes, basic file modes and the signed release. Uninstall refuses drift, restores preexisting contents and removes only files introduced by the installer. It leaves directories, the sequence record and the operating system lock file in place. Preserve these records. Additional metadata such as ownership, ACLs and extended attributes requires separate backups.
+The installer stages replacements and recovery copies on the destination volume. Each file is renamed separately. Readers can see mixed versions during an update. A protected `.cmc-state` file records ownership, original bytes, basic file modes and the signed release. Uninstall refuses changed content, restores preexisting contents and removes only files introduced by the installer. It leaves directories, the sequence record and the operating system lock file in place. Preserve these records. Additional metadata such as ownership, ACLs and extended attributes requires separate backups.
 
 If an update fails, the installer reverses completed changes. After a process interruption, run `verify` with the same root, workspace and key. The next poll, verify, install or uninstall uses `.cmc-journal` to recover unfinished writes. A first installation interrupted before commit can leave no installation to verify. The operating system releases the lock when the owner exits. If restoration fails, stop polling, preserve the directory including hidden files, correct storage or permission problems and retry verification before resuming. Recover from an administrative backup if the journal or receipt is damaged. Protect backups as sensitive data.
 

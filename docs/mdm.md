@@ -49,7 +49,7 @@ Use the [Claude Code managed settings directory](https://code.claude.com/docs/en
 | Windows | `C:\Program Files\ClaudeCode` | `windows` |
 | Linux | `/etc/claude-code` | `linux` |
 
-Keep the managed tree locally writable only by administrators. Allow the intended users to read policy files. Restrict access to recovery data, which may contain original file contents. On Windows review inherited ACLs before deploying. Check that your client can read the required files after each change.
+Keep the managed tree locally writable only by administrators. Allow the intended users to read policy files. Restrict access to recovery data, which may contain original file contents. On macOS and Linux, `manage.sh` creates a missing managed directory and its parents with mode 0755. It leaves existing directories unchanged, and `install` and `verify` fail if other users cannot read and enter the managed directory. Correct it with `chmod o+rx`. Check the parent directories too. `verify` also reports managed files and agent directories that other users cannot read, and `install` repairs them. On Windows review inherited ACLs before deploying. Check that your client can read the required files after each change.
 
 ## Jamf Pro
 
@@ -115,7 +115,7 @@ set -eu
 - **Confirm** the intended bundle was installed and verification exited 0. Run `/status` inside Claude Code as a pilot user. Check which managed source is active and confirm a harmless expected setting. Higher-priority policies can override file settings. See [Claude Code policy precedence](https://code.claude.com/docs/en/managed-settings).
 - **Upgrade** by staging a reviewed, higher-sequence package for the same workspace and OS. Run install and verify again. Keep the same root, trusted key and recovery records. To revert policy content, sign it with a new higher sequence.
 - **Remove** the install assignment and stop any polling first. Run the same wrapper with `uninstall` and the original root, workspace and key. Confirm that previous files were restored. Keep the sequence record. Do not delete the managed directory.
-- **If verification fails**, check the OS, workspace, trusted key, bundle and file permissions. Preserve any local edits and hidden recovery files. Removal refuses drift. After review, reinstalling the same signed bundle can repair drift. Follow the [recovery guide](agent.md#recovery) before retrying an interrupted operation.
+- **If verification fails**, check the OS, workspace, trusted key, bundle and file permissions. Preserve any local edits and hidden recovery files. Removal refuses changed content. After review, reinstalling the same signed bundle can repair drift. Follow the [recovery guide](agent.md#recovery) before retrying an interrupted operation.
 
 ## Replace the signing key
 

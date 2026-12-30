@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -84,6 +85,9 @@ func run(args []string) error {
 		}
 		ep.Previous = append(ep.Previous, key)
 	}
+	if warning := rootWarning(ep.Root); warning != "" {
+		fmt.Fprintln(os.Stderr, warning)
+	}
 	switch cmd {
 	case "verify":
 		return ep.Verify()
@@ -145,6 +149,15 @@ func readPublicKey(name string) ([]byte, error) {
 		return nil, errors.New("invalid public key")
 	}
 	return key, nil
+}
+
+// The root belongs to the operator, so the agent warns and leaves its mode alone.
+func rootWarning(root string) string {
+	info, err := os.Stat(root)
+	if runtime.GOOS == "windows" || err != nil || info.Mode()&0001 != 0 {
+		return ""
+	}
+	return fmt.Sprintf("warning: other users cannot enter %s, so they cannot read the managed files", root)
 }
 
 func keygen(private, public string) error {
