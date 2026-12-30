@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,7 +169,10 @@ func (d *Destination) Send(ctx context.Context, action string, seq, occurred int
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &e) && e.Timeout() {
 			return Delivery{Failure: "timeout", Retry: true}
 		}
-		return Delivery{Failure: "transport"}
+		// A blocked address or an untrusted certificate needs operator action.
+		// Other connection and name resolution failures can clear on their own.
+		var certificate *tls.CertificateVerificationError
+		return Delivery{Failure: "transport", Retry: !errors.Is(err, invalidDestination) && !errors.As(err, &certificate)}
 	}
 	res.Body.Close()
 	switch code := res.StatusCode; {
