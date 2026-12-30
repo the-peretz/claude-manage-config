@@ -89,3 +89,15 @@ func (e Endpoint) Authenticate(b []byte) (Manifest, error) {
 	}
 	return m, nil
 }
+
+func (e Endpoint) authenticateStored(b []byte) (Manifest, error) {
+	m, err := e.Authenticate(b)
+	for _, key := range e.Previous {
+		if err == nil {
+			break
+		}
+		e.Public = key
+		m, err = e.Authenticate(b)
+	}
+	return m, err
+}
