@@ -300,7 +300,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, rewind func()) {
 	}
 	// The password check is slow by design, so it runs before the write lock.
 	checked := x.accounts[in.Username]
-	if len(checked.Roles) == 0 || !checked.Check(in.Password) {
+	if !checked.Check(in.Password) {
 		reject(w, 401, "invalid credentials")
 		return
 	}
