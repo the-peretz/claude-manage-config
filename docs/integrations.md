@@ -65,12 +65,12 @@ Choose a stable, non-sensitive label unique among workspaces sharing a receiver.
 
 - For Slack, create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the intended channel.
 - For Teams, create a [Workflow](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook) that posts the incoming Adaptive Card to the intended destination. Assign a co-owner to maintain it. The adapter sends no Microsoft identity token. Only use the [Anyone trigger](https://support.microsoft.com/en-us/office/create-incoming-webhooks-with-workflows-for-microsoft-teams-8ae491c7-0394-4861-ba59-055e33f75498) if your tenant and security policy permit it. Otherwise leave this route off.
-- For a webhook, accept JSON and deduplicate using the Idempotency-Key header, which matches the eventId. Only generic profiles can send a bearer token. A sample payload is shown below.
+- For a webhook, accept JSON and deduplicate using the Idempotency-Key header, which matches the eventId. Only generic profiles can send a bearer token. A sample payload is shown below. Treat the eventId as an opaque string. It combines the notification label, the audit sequence and the event time in Unix seconds, so every delivery attempt of one event carries the same value. An older database restored from backup can reuse audit sequences, and the event time keeps the new events distinct from those already received.
 
 ```json
-{"schema":"cmc.event.v1","eventId":"operations-42","action":"paused","at":"2027-01-05T08:05:00Z"}
+{"schema":"cmc.event.v1","eventId":"operations-42-1799136300","action":"paused","at":"2027-01-05T08:05:00Z"}
 ```
 
 As an owner, open **Settings → Deployment notifications**, enable each destination, choose events and save. The example is local. Only matching future events enter the queue. Removing a route cancels queued deliveries. An in-flight request can still arrive.
 
-Refresh delivery status to check pending counts, last acceptance and failure category. A provider can accept a message without a person reading it. Delivery can repeat after a crash. Transient failures use bounded retries within 24 hours. Terminal delivery records are retained for seven days. Delivery failures leave the rollout and dashboard bell available.
+Refresh delivery status to check pending counts, last acceptance and failure category. A provider can accept a message without a person reading it. Delivery can repeat after a crash or a lost connection. Transient failures, including refused or reset connections and name resolution errors, use bounded retries within 24 hours. A blocked destination address or a TLS certificate that cannot be verified fails without a retry. Terminal delivery records are retained for seven days. Delivery failures leave the rollout and dashboard bell available.

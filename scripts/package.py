@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -70,6 +71,12 @@ def notices():
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def commit_time():
+    """Date of the checked-out commit in UTC, within the range ZIP can record."""
+    moment = time.gmtime(int(output("git", "log", "-1", "--format=%ct")))
+    return min(max(tuple(moment[:6]), (1980, 1, 1, 0, 0, 0)), (2107, 12, 31, 23, 59, 58))
 
 
 def build(target, *, run_tests=True):
@@ -140,9 +147,10 @@ def build(target, *, run_tests=True):
         json.dumps(metadata, indent=2, sort_keys=True) + "\n"
     ).encode()
     dest = Path("dist", "cmc-" + target + ".zip")
+    modified = commit_time()
     with zipfile.ZipFile(dest, "w") as archive:
         for name, data in sorted(files.items()):
-            info = zipfile.ZipInfo(name)
+            info = zipfile.ZipInfo(name, modified)
             info.create_system = 3
             info.external_attr = (
                 0o100755

@@ -68,7 +68,7 @@ Stop running CMC processes and back up your database before changing versions. F
 python3 scripts/install.py upgrade
 ```
 
-This rebuilds the current checkout. To upgrade from a package, append the same `--archive` or `--release` options used for installation. On Windows replace `python3` with `py -3` throughout. Each distinct build stays in `~/.claude-manage-config/versions` under a content hash. Reinstalling identical files reuses the existing build.
+This rebuilds the current checkout. To upgrade from a package, append the same `--archive` or `--release` options used for installation. On Windows replace `python3` with `py -3` throughout. Each distinct build stays in `~/.claude-manage-config/versions` under a content hash. Reinstalling identical files reuses the existing build. After an upgrade, reload the dashboard once, since a browser may still hold a page cached from an earlier build.
 
 ```sh
 python3 scripts/install.py rollback
@@ -91,11 +91,16 @@ The tap and bucket install the version currently listed in the repository. Use t
 ```sh
 brew tap the-peretz/cmc https://github.com/the-peretz/claude-manage-config.git
 brew install the-peretz/cmc/claude-manage-config
-mkdir -p "$HOME/.claude-manage-config/data"
+mkdir -p -m 700 "$HOME/.claude-manage-config" "$HOME/.claude-manage-config/data"
 export CMC_DATABASE="$HOME/.claude-manage-config/data/cmc.db"
 ```
 
-Homebrew sets `CMC_WEB` for the server.
+Homebrew sets `CMC_WEB` for the server. The `-m 700` option only affects directories that `mkdir` creates, so both are listed. If they already exist, for example from earlier instructions that omitted the mode, restrict them and the database files.
+
+```sh
+chmod 700 "$HOME/.claude-manage-config" "$HOME/.claude-manage-config/data"
+chmod 600 "$HOME/.claude-manage-config/data/"cmc.db*
+```
 
 ### Scoop on Windows
 

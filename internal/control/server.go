@@ -212,6 +212,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 	if !strings.HasPrefix(r.URL.Path, "/api/") {
+		// Only the files under /assets/ are named after their content. The page
+		// that names them must be fetched again after an upgrade.
+		if !strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		if s.Web != nil {
 			s.Web.ServeHTTP(w, r)
 		} else {
