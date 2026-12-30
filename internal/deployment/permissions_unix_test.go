@@ -3,7 +3,9 @@
 package deployment
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -31,7 +33,7 @@ func TestInstallUnderStrictUmask(t *testing.T) {
 	must(t, ep.Verify())
 }
 
-func TestPermissionDrift(t *testing.T) {
+func TestPermissionDriftRepairsWithoutReport(t *testing.T) {
 	ep, m, k := fixture(t)
 	b := signed(t, m, k)
 	// The root is the operator's choice and is neither drift nor changed.
@@ -53,11 +55,18 @@ func TestPermissionDrift(t *testing.T) {
 		if err := ep.Verify(); !errors.Is(err, ErrDrift) {
 			t.Fatalf("%s %o: %v", c.path, c.broken, err)
 		}
-		reported := false
-		_, err := ep.Reconcile(b, func(string) error { reported = true; return nil })
+		hashes, err := ep.Reconcile(b, func(string) error {
+			t.Fatalf("%s %o: permission drift was reported", c.path, c.broken)
+			return nil
+		})
 		must(t, err)
-		if !reported {
-			t.Fatalf("%s: drift not reported", c.path)
+		for p, content := range m.Files {
+			if expected := fmt.Sprintf("%x", sha256.Sum256(content)); hashes[p] != expected {
+				t.Fatalf("%s: hash of %s is %q, expected %q", c.path, p, hashes[p], expected)
+			}
+		}
+		if len(hashes) != len(m.Files) {
+			t.Fatalf("%s: unexpected hashes %v", c.path, hashes)
 		}
 		mode(t, path, c.repaired)
 		must(t, ep.Verify())

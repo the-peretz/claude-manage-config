@@ -264,7 +264,9 @@ func (e Endpoint) update(next *Manifest, bundle []byte, op operation, onDrift fu
 		return fmt.Errorf("%w: other users cannot read %s", ErrDrift, unreadable)
 	}
 	drift := changed || unreadable != ""
-	if drift && next != nil && onDrift != nil {
+	// A drift report counts as a rollout failure, so only changed content is
+	// reported. Permissions are repaired without one.
+	if changed && next != nil && onDrift != nil {
 		if err = onDrift(current.ID); err != nil {
 			return err
 		}
