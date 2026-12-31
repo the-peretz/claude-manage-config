@@ -1,10 +1,18 @@
 type Range = { start: string; end: string };
 export type Schedule = { notBefore?: string; windows?: Range[] };
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 19) + "Z";
-const validDate = (value: unknown) =>
-  typeof value === "string" &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(value) &&
-  Number.isFinite(Date.parse(value));
+function validDate(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(value) ||
+    !Number.isFinite(Date.parse(value))
+  )
+    return false;
+  // Catch calendar rollover without shifting the supplied date by its offset.
+  const wall = value.slice(0, 19);
+  const ms = Date.parse(wall + "Z");
+  return Number.isFinite(ms) && iso(ms) === wall + "Z";
+}
 export function editableSchedule(s: Schedule) {
   return (
     !!s &&
